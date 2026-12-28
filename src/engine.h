@@ -77,8 +77,8 @@ struct Stage {
 };
 struct Plan {
     QList<Stage> stages;
-    QString script, scriptFile, sub, subFile, tempOut, output, cwd;
-    bool video = true, audio = false;
+    QString script, userCode, scriptFile, sub, subFile, tempOut, output, cwd;
+    bool video = true, audio = false, utf8Script = false;
     QString display() const;
 };
 struct Job {

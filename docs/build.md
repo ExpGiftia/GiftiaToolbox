@@ -63,3 +63,21 @@ python tests/integration.py --gpu
 ## 本地数据
 
 GUI 参数保存到 preferences.json，用户预设保存在 presets.json。应用设置由 Qt QSettings 保存。GUI 压制日志按日期写入本机 `log/压制日志/YYYY-MM-DD/`，更新日志为 `log/ffmpeg-update.txt`。命令行测试报告保留在测试文件旁。测试、运行库、编码工具、媒体、配置和日志均不纳入 Git。
+
+## AVS 字幕滤镜
+
+默认的 FFmpeg 字幕功能无需额外 DLL。使用 xy-VSFilter 时，在设置中选择 AviSynth+ x64，按下表把上游 x64 目录里的 VSFilter.dll 放到程序旁对应的子目录，保留随附许可。无需运行注册脚本。两版独立安装，可只装需要的版本。
+
+|版本|相对程序目录的路径|DLL 的 SHA-256|
+|---|---|---|
+|[稳定版 20261216](https://github.com/Masaiki/xy-VSFilter/releases/tag/20261216)|`filters/xy/stable/VSFilter.dll`|223a6f0806a779454296a238da6b9d3cb9927926f840fa5af0a392386a1c7b54|
+|[开发版 bbedd97](https://github.com/Masaiki/xy-VSFilter/actions/runs/52246909112)|`filters/xy/bbedd97/VSFilter.dll`|08ebb494cb46322f6f03bb062e75f8e58e331cac3f89e5112c03e00e8dc3d526|
+
+开发版构建产物可能过期。可按[对应提交的说明](https://github.com/Masaiki/xy-VSFilter/tree/bbedd976397ed0c6e1357961f5cc9a94f82129f3)自行构建，重编译的哈希可能不同。新渲染器尚待完整回归。用文本字幕时，普通视频自动通过 FFMS2 搭桥，AVS 字幕在输出缩放前渲染。已有脚本中如已加载其他版本的 VSFilter，请避免再选 GUI 的 AVS 字幕渲染器。
+
+要单独生成字幕蒙版，在 AVS 页选择粘贴完整脚本，关闭 GUI 字幕烧录，按实际路径、宽高、帧率、帧数修改下面的示例。开发版还可将函数名改为 MaskSub 或 MaskSubMod。常规 H.264 输出不保留透明通道。
+
+```avs
+LoadPlugin("C:\GiftiaToolbox\filters\xy\bbedd97\VSFilter.dll")
+MaskSubLibass("C:\subs\demo.ass", 1920, 1080, 30, 360)
+```

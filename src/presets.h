@@ -23,11 +23,11 @@ inline bool write(const QString &file, const Json &bank) {
 inline Json filter(Json o) {
     // Keep file locations, scripts, cached analysis and metadata out of exchanged profiles.
     static const Args allowed = {
-        "mode",     "cpu",         "crf",       "rate",       "abr",       "audio",     "threads",  "extra",
-        "custom",   "w",           "h",         "source",     "size",      "fps",       "nvRate",   "nvDecode",
-        "quality",  "timeout",     "also",      "cap",        "hevc",      "hevcExtra", "gpuExtra", "rawNv",
-        "priority", "followDepth", "container", "avs",        "avsSource", "classic",   "subMode",  "preCfr",
-        "cfrRate",  "scan",        "prAudio",   "scriptSound"};
+        "mode",     "cpu",         "crf",       "rate",    "abr",        "audio",     "threads",  "extra",
+        "custom",   "w",           "h",         "source",  "size",       "fps",       "nvRate",   "nvDecode",
+        "quality",  "timeout",     "also",      "cap",     "hevc",       "hevcExtra", "gpuExtra", "rawNv",
+        "priority", "followDepth", "container", "avs",     "avsSource",  "classic",   "subMode",  "subRenderer",
+        "preCfr",   "cfrRate",     "scan",      "prAudio", "scriptSound"};
     Json result;
     for (auto k : allowed) {
         if (!o.contains(k))

@@ -1123,12 +1123,30 @@ class Studio final : public QWidget {
                 "烧录到画面",
                 choice("subMode", {{"off", "关闭"}, {"manual", "指定字幕文件"}, {"auto", "自动匹配同名字幕"}},
                        true)));
+            l->addWidget(field("渲染器", choice("subRenderer",
+                                                {{"ffmpeg", "FFmpeg · libass（默认）"},
+                                                 {"stable", "AVS · xy-VSFilter 稳定版 20261216"},
+                                                 {"classic", "AVS · 经典 TextSub（开发版）"},
+                                                 {"libass", "AVS · TextSubLibass（开发版）"},
+                                                 {"mod", "AVS · TextSubMod 特效（开发版）"},
+                                                 {"vob", "AVS · VobSub / DVD 位图（开发版）"}},
+                                                true)));
             if (value("subMode") == "manual")
-                l->addWidget(
-                    field("字幕文件", browse("sub", "选择 ASS、SSA 或 SRT", "字幕 (*.ass *.srt *.ssa)")));
+                l->addWidget(field("字幕文件",
+                                   browse("sub", "选择文本字幕或 DVD 索引", "字幕 (*.ass *.srt *.ssa *.idx)")));
             hint("可直接拖入字幕文件。队列按文件名依次匹配同名、.sc、.chs、.tc、.cht、.en、.jp "
                  "后缀。未匹配时跳过字幕。");
-            l->addWidget(label("FFmpeg / libass  ·  支持 CPU、显卡与 AVS 输入", "muted"));
+            if (value("subRenderer", "ffmpeg") != "ffmpeg") {
+                hint(value("subRenderer") == "vob"
+                         ? "选择 .idx 并保留同名 .sub。自动匹配时仅查找 .idx。"
+                         : "ASS / SSA / SRT · 特效字幕可选 Mod，标准 ASS 可选 Libass。");
+                hint("使用 AviSynth+ x64，普通视频自动搭桥，先渲染再缩放。可用于 x264、NVEncC、PR "
+                     "和已有脚本。VFR 建议先转固定帧率。");
+                const QString family = value("subRenderer") == "stable" ? "stable" : "bbedd97";
+                if (!QFileInfo::exists(home() + "/filters/xy/" + family + "/VSFilter.dll"))
+                    hint("未安装此版本的 VSFilter.dll，请参照构建说明。");
+            } else
+                hint("FFmpeg 在缩放后烧录字幕，支持 CPU、显卡与 AVS 输入。");
         }
         if (current == 3) {
             title("AviSynth 帧服务器");
@@ -1381,9 +1399,13 @@ class Studio final : public QWidget {
             manageTasks(false);
         Args inputs;
         for (auto s : files) {
-            if (Args{"ass", "ssa", "srt"}.contains(suffix(s))) {
+            if (Args{"ass", "ssa", "srt", "idx"}.contains(suffix(s))) {
                 opt["sub"] = native(s);
                 opt["subMode"] = "manual";
+                if (suffix(s) == "idx")
+                    opt["subRenderer"] = "vob";
+                else if (value("subRenderer") == "vob")
+                    opt["subRenderer"] = "ffmpeg";
                 showPage(2);
             } else if (QFileInfo(s).isFile())
                 inputs << QFileInfo(s).absoluteFilePath();
@@ -1441,7 +1463,7 @@ class Studio final : public QWidget {
         addMedia(QFileDialog::getOpenFileNames(
             this, "添加素材", {},
             "媒体文件 (*.mp4 *.mkv *.mov *.webm *.avi *.mxf *.ts *.m2ts *.avs *.flv *.mpg *.mpeg *.m4v *.wmv "
-            "*.vob *.wav *.flac *.mp3 *.m4a *.aac *.ogg *.opus *.ass *.ssa *.srt);;全部文件 (*.*)"));
+            "*.vob *.wav *.flac *.mp3 *.m4a *.aac *.ogg *.opus *.ass *.ssa *.srt *.idx);;全部文件 (*.*)"));
     }
     void refreshMedia() {
         int token = ++generation;

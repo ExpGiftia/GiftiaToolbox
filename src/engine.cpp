@@ -63,6 +63,7 @@ Json defaults(bool factory) {
             {"size", "source"},
             {"nvRate", 0},
             {"subMode", "off"},
+            {"subRenderer", "ffmpeg"},
             {"quality", "slower"},
             {"op", "encode"},
             {"nvDecode", "auto"}};
@@ -432,8 +433,44 @@ Plan prepare(Job j, Media m, QString temp) {
         m.fps = ratio(target);
         cfrTarget = target;
     }
-    bool tenBridge =
-        modern && j.encoder.contains("10bit") && str("avs") == "bridge" && o["depth"].toInt() == 10 && !preCfr;
+    QString renderer = o["subRenderer"].toString("ffmpeg");
+    bool dvd = renderer == "vob";
+    QString sub = readSetting(o, "sub");
+    if (str("subMode") == "auto") {
+        sub.clear();
+        QString stem = QFileInfo(input).absolutePath() + "/" + QFileInfo(input).completeBaseName();
+        for (QString lang : Args{"", ".sc", ".chs", ".tc", ".cht", ".en", ".jp"}) {
+            for (QString type : (dvd ? Args{".idx"} : Args{".ass", ".srt", ".ssa"}))
+                if (QFileInfo::exists(stem + lang + type)) {
+                    sub = stem + lang + type;
+                    break;
+                }
+            if (!sub.isEmpty())
+                break;
+        }
+    } else if (str("subMode") != "manual")
+        sub.clear();
+    else
+        require(QFileInfo::exists(sub), "请选择存在的字幕文件。");
+
+    bool xy = !sub.isEmpty() && renderer != "ffmpeg";
+    if (!sub.isEmpty()) {
+        require(!keep, "保留隔行时请关闭字幕烧录。");
+        require(dvd ? suffix(sub) == "idx" : Args{"ass", "ssa", "srt"}.contains(suffix(sub)),
+                dvd ? "VobSub 请选择 DVD 字幕索引 .idx，并将同名 .sub 放在旁边。"
+                    : "文本字幕请使用 ASS、SSA、SRT。DVD 字幕请选择 VobSub。");
+        p.sub = sub;
+        p.subFile = temp + "/captions." + suffix(sub);
+        if (dvd)
+            require(QFileInfo::exists(sub.chopped(3) + "sub"), "缺少与 .idx 同名的 .sub 字幕文件。");
+    }
+    if (xy) {
+        require(modern,
+                "xy-VSFilter 需要在设置中选择 AviSynth+ x64。原版 32 位环境请使用 FFmpeg 或自定义 AVS。");
+        avs = true;
+    }
+    bool tenBridge = modern && j.encoder.contains("10bit") && avs && !pr && !paste && !avsInput &&
+                     o["depth"].toInt() == 10 && !preCfr;
     if (avs) {
         if (paste || !avsInput) {
             auto plugin = native(tool("avs/plugins"));
@@ -448,11 +485,13 @@ Plan prepare(Job j, Media m, QString temp) {
                 require(!p.script.isEmpty(), "请填写完整的 AVS 脚本。");
             } else {
                 bool ffms = modern || str("avsSource") == "ffms";
+                p.utf8Script = modern;
                 if (modern)
                     plugin = native(home());
                 p.script = "LoadPlugin(\"{plugins}\\" + QString(ffms ? "ffms2" : "LSMASHSource") + ".dll\")\n" +
                            QString(ffms ? "FFVideoSource" : "LWLibavVideoSource") +
-                           "(\"{input}\", cache=false)\nConvertToYV12(matrix=\"Rec709\")\n" + str("filter");
+                           "(\"{input}\", cache=false)\nConvertToYV12(matrix=\"Rec709\")\n" +
+                           (str("avs") == "bridge" ? str("filter") : QString());
             }
             if (tenBridge)
                 p.script.replace("ConvertToYV12(matrix=\"Rec709\")",
@@ -465,24 +504,27 @@ Plan prepare(Job j, Media m, QString temp) {
         } else
             p.scriptFile = input;
     }
-    QString source = avs ? native(p.scriptFile) : in;
-    QString sub = readSetting(o, "sub");
-    if (str("subMode") == "auto") {
-        sub.clear();
-        QString stem = QFileInfo(input).absolutePath() + "/" + QFileInfo(input).completeBaseName();
-        for (QString lang : Args{"", ".sc", ".chs", ".tc", ".cht", ".en", ".jp"}) {
-            for (QString type : Args{".ass", ".srt", ".ssa"})
-                if (QFileInfo::exists(stem + lang + type)) {
-                    sub = stem + lang + type;
-                    break;
-                }
-            if (!sub.isEmpty())
-                break;
+    if (xy) {
+        const QMap<QString, QString> names = {{"stable", "TextSub"},
+                                              {"classic", "TextSub"},
+                                              {"libass", "TextSubLibass"},
+                                              {"mod", "TextSubMod"},
+                                              {"vob", "VobSub"}};
+        require(names.contains(renderer), "无法识别字幕渲染器，请重新选择。");
+        const auto dll =
+            home() + "/filters/xy/" + (renderer == "stable" ? "stable" : "bbedd97") + "/VSFilter.dll";
+        require(QFileInfo::exists(dll), "找不到字幕滤镜 " + dll + "，请按构建说明安装或改用 FFmpeg。");
+        // Import isolates explicit Return statements in the source script.
+        if (paste || avsInput) {
+            if (paste)
+                p.userCode = p.script;
+            p.script = "Import(\"" + native(paste ? temp + "/user.avs" : input) + "\")\n";
+            p.scriptFile = temp + "/input.avs";
         }
-    } else if (str("subMode") != "manual")
-        sub.clear();
-    else
-        require(QFileInfo::exists(sub), "请选择存在的字幕文件。");
+        p.script += "\nLoadPlugin(\"" + native(dll) + "\")\n" + names.value(renderer) + "(last, file=\"" +
+                    native(p.subFile) + "\")\n";
+    }
+    QString source = avs ? native(p.scriptFile) : in;
     Args filters;
     if (deint && !preCfr)
         filters << "bwdif=mode=send_frame:parity=" + order + ":deint=all";
@@ -513,12 +555,8 @@ Plan prepare(Job j, Media m, QString temp) {
                        ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=" + dim +
                        ":(ow-iw)/2:(oh-ih)/2,setsar=1";
     }
-    if (!sub.isEmpty()) {
-        require(Args{"ass", "ssa", "srt"}.contains(suffix(sub)), "仅支持 ASS、SSA、SRT 字幕。");
-        p.sub = sub;
-        p.subFile = temp + "/captions." + suffix(sub);
+    if (!sub.isEmpty() && !xy)
         filters << "subtitles=captions." + suffix(sub);
-    }
     require(!keep || filters.isEmpty(), "保留隔行时请关闭缩放、烧录字幕和帧率更改，避免破坏场序。");
     bool directAVS =
         !patman && avs && !modern && !gpu && !hevc && filters.isEmpty() && o["classic"].toBool(true);
@@ -879,7 +917,9 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     bool virtualInput = isScript(j.input) || j.opt["avs"] == "paste";
     Media m;
     if ((pr || virtualInput && j.opt["avsSource"].toString("plus") == "plus") && !preview) {
-        auto initial = prepare(j, {}, temp.path());
+        auto probeJob = j;
+        probeJob.opt["subMode"] = "off"; // Probe the source without loading subtitle plugins twice.
+        auto initial = prepare(probeJob, {}, temp.path());
         if (!initial.script.isEmpty()) {
             QFile f(initial.scriptFile);
             require(f.open(QFile::WriteOnly), "无法创建 AVS。");
@@ -896,9 +936,16 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     if (!decision.path.isEmpty())
         plan.output = decision.path;
     write("\n" + QDateTime::currentDateTime().toString(Qt::ISODate) + "\n" + plan.display() + "\n");
+    if (!plan.userCode.isEmpty()) {
+        QFile script(temp.path() + "/user.avs");
+        auto raw = plan.userCode.toLocal8Bit();
+        require(QString::fromLocal8Bit(raw) == plan.userCode && script.open(QFile::WriteOnly) &&
+                    script.write(raw) == raw.size(),
+                "无法写入用户 AVS 脚本，请检查字符集或路径。");
+    }
     if (!plan.script.isEmpty()) {
         QFile f(plan.scriptFile);
-        bool utf8 = j.opt["avs"] == "bridge" && j.opt["avsSource"].toString("plus") == "plus";
+        bool utf8 = plan.utf8Script;
         QByteArray bytes = utf8 ? plan.script.toUtf8() : plan.script.toLocal8Bit();
         require(utf8 || QString::fromLocal8Bit(bytes) == plan.script,
                 "旧版 AVS 无法表示部分字符，请更换路径或脚本文字。");
@@ -906,6 +953,9 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     }
     if (!plan.sub.isEmpty())
         require(QFile::copy(plan.sub, plan.subFile), "无法读取字幕。");
+    if (suffix(plan.sub) == "idx")
+        require(QFile::copy(plan.sub.chopped(3) + "sub", plan.subFile.chopped(3) + "sub"),
+                "无法复制 VobSub 的 .sub 文件。");
     int done = 0, total = 0;
     auto weight = [](const Stage &s) {
         return s.title.contains("AAC") ? 5 : s.title.startsWith("封装") ? 3 : 100;
