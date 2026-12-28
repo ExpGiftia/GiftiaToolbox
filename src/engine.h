@@ -97,6 +97,7 @@ struct Control {
     QHash<JobKey, OutputDecision> outputs;
     std::atomic_bool stop = false, hold = false;
     std::atomic_int running = 0, paused = 0;
+    std::function<void(QString)> monitor;
 };
 using Notify = std::function<void(QString, QString, int)>;
 Args encoders(QString prefix);

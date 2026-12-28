@@ -13,6 +13,11 @@ static void expect(bool value, const char *msg) {
 }
 int main(int argc, char **argv) {
     if (argc > 1 && QString::fromLocal8Bit(argv[1]) == "--stall") {
+        if (argc == 3) {
+            QFile pid(QString::fromLocal8Bit(argv[2]));
+            if (pid.open(QFile::WriteOnly))
+                pid.write(QByteArray::number(GetCurrentProcessId()));
+        }
         QThread::sleep(15);
         return 0;
     }
@@ -20,6 +25,12 @@ int main(int argc, char **argv) {
     a.setStyle("Fusion");
     if (a.arguments().value(1) == "--media-info")
         return emitReport(a.arguments().value(2));
+    if (a.arguments().value(1) == "--child-owner") {
+        Control ctl;
+        Stage stage = {"cleanup", {{a.applicationFilePath(), {"--stall", a.arguments().at(2)}}}};
+        runStage(stage, QDir::currentPath(), ctl, 30, [](QString) {});
+        return 0;
+    }
     expect(syncRisk({{"FrameRate_Minimum", "29.970"}, {"FrameRate_Maximum", "31.001"}}), "VFR over 1 fps");
     expect(!syncRisk({{"FrameRate_Minimum", "29.970"}, {"FrameRate_Maximum", "30.970"}}),
            "VFR exact 1 fps boundary");
@@ -85,6 +96,23 @@ int main(int argc, char **argv) {
         }
         control.join();
         expect(acknowledged && error.contains("取消") && !ctl.paused, "pause excludes timeout and resumes");
+    }
+    {
+        QProcess owner;
+        owner.setWorkingDirectory(tmp.path());
+        owner.start(a.applicationFilePath(), {"--child-owner", "child.pid"});
+        expect(owner.waitForStarted(3000), "start child-process owner");
+        QFile pid(tmp.filePath("child.pid"));
+        for (int n = 0; n < 150 && pid.size() < 1; ++n)
+            QThread::msleep(20);
+        expect(pid.open(QFile::ReadOnly), "child started for crash cleanup");
+        auto handle = OpenProcess(SYNCHRONIZE, FALSE, pid.readAll().toUInt());
+        expect(handle && WaitForSingleObject(handle, 0) == WAIT_TIMEOUT, "stage process alive");
+        owner.kill();
+        owner.waitForFinished(3000);
+        bool exited = WaitForSingleObject(handle, 3000) == WAIT_OBJECT_0;
+        CloseHandle(handle);
+        expect(exited, "owner crash also ends running child");
     }
     auto catalog = nvCatalog();
     if (QFileInfo::exists(nv())) {
@@ -343,6 +371,100 @@ int main(int argc, char **argv) {
         if (action == "保留两份")
             expect(QFileInfo(tmp.filePath("source_x264 (2).mp4")).size() > 1000, "GUI separate copy");
     }
+    auto waitUntil = [&](auto done, int timeout = 7000) {
+        QElapsedTimer time;
+        time.start();
+        while (time.elapsed() < timeout) {
+            if (done())
+                return true;
+            pump();
+            QThread::msleep(12);
+        }
+        return bool(done());
+    };
+    auto press = [&](QWidget *root, QString text) {
+        for (auto b : root->findChildren<QPushButton *>())
+            if (b->isVisible() && b->isEnabled() && b->text() == text) {
+                b->click();
+                pump();
+                return true;
+            }
+        return false;
+    };
+    auto readLog = [](TaskRun *task) {
+        QFile file(task->logFile);
+        file.open(QFile::ReadOnly);
+        return QString::fromUtf8(file.readAll());
+    };
+    LoadPlan plan;
+    plan.count = 1;
+    auto failed = new TaskRun({input}, broken, plan);
+    failed->run();
+    expect(waitUntil([&] { return failed->finished && failed->errorWindow; }), "automatic failure popup");
+    expect(!failed->console && failed->logFile.contains("/log/压制日志/") &&
+               readLog(failed).contains("not-a-valid-option"),
+           "default dated failure log without console");
+    expect(QRegularExpression(R"(^压制_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_[a-f0-9]{8}\.txt$)")
+               .match(QFileInfo(failed->logFile).fileName())
+               .hasMatch(),
+           "log name includes date, seconds and batch ID");
+    QRegularExpression stamp(R"(^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{6}[+-]\d\d:\d\d\] \[\+(\d+\.\d{6})s\] )");
+    double previousTime = 0;
+    for (const auto &line : readLog(failed).split('\n', Qt::SkipEmptyParts)) {
+        auto match = stamp.match(line);
+        if (!match.hasMatch() || match.captured(1).toDouble() < previousTime)
+            expect(false, "per-line timestamp");
+        previousTime = match.captured(1).toDouble();
+    }
+    expect(previousTime > 0, "microsecond log lines and monotonic elapsed time");
+    bool hint = false, opener = false;
+    for (auto label : failed->errorWindow->findChildren<QLabel *>())
+        hint |= label->text().contains("压制日志和报错截图");
+    for (auto b : failed->errorWindow->findChildren<QPushButton *>())
+        opener |= b->text() == "打开日志";
+    expect(hint && opener, "failure dialog offers log and screenshot guidance");
+    failed->errorWindow->close();
+    pump();
+    auto clip = tmp.filePath("pause.mp4");
+    expect(QProcess::execute(ff(), {"-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=12",
+                                    "-preset", "ultrafast", "-c:v", "libx264", clip}) == 0,
+           "pause fixture");
+    auto session = new TaskRun({clip}, opts, plan);
+    auto card = session->view(&interactive, false, [] {});
+    card->setAttribute(Qt::WA_DontShowOnScreen);
+    card->show();
+    session->run();
+    expect(!session->console && press(card, "控制台") && session->console, "console opt in");
+    expect(waitUntil([&] {
+               return session->console->findChild<QPlainTextEdit *>()->toPlainText().contains("x264_64") &&
+                      TaskRun::running() == 1;
+           }),
+           "live console output");
+    expect(stamp.match(session->console->findChild<QPlainTextEdit *>()->toPlainText()).hasMatch(),
+           "console uses log timestamps");
+    expect(press(session->console, "暂停") &&
+               waitUntil([&] { return session->ctl.paused == 1 && TaskRun::running() == 0; }),
+           "pause active encoder from console");
+    session->console->close();
+    pump();
+    expect(!session->console && !session->finished && session->ctl.hold, "closing console keeps job");
+    expect(waitUntil([&] { return press(card, "继续"); }) &&
+               waitUntil([&] { return session->ctl.paused == 0 && TaskRun::running() == 1; }),
+           "resume encoder from manager");
+    session->openProgress(&interactive, [] {});
+    expect(press(session->floating, "控制台") && session->console, "open console from detached view");
+    QTimer::singleShot(50, [] {
+        if (auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget()))
+            box->button(QMessageBox::Yes)->click();
+    });
+    expect(press(session->console, "终止") && waitUntil([&] { return session->finished; }) && session->ctl.stop,
+           "terminate from console");
+    expect(!QFileInfo::exists(tmp.filePath("pause_x264.mp4")) && readLog(session).contains("已请求终止"),
+           "rollback and cancellation log");
+    session->console->close();
+    session->floating->close();
+    delete card;
+    pump();
     LoadPlan crowded;
     crowded.count = 4;
     crowded.lanes = 4;

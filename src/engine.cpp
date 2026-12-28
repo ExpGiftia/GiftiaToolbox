@@ -749,6 +749,17 @@ static void pauseChildren(const std::vector<std::unique_ptr<QProcess>> &procs, C
 }
 static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, std::function<void(QString)> read,
                      QString priority = "normal") {
+    // The parent owns the only job handle. Windows terminates the pipeline
+    // if the parent disappears while the encoders are paused or running.
+    HANDLE group = CreateJobObjectW(nullptr, nullptr);
+    auto closeGroup = qScopeGuard([&] {
+        if (group)
+            CloseHandle(group);
+    });
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    require(group && SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limits, sizeof(limits)),
+            "无法建立编码进程组。");
     std::vector<std::unique_ptr<QProcess>> procs;
     for (auto &c : st.pipe) {
         require(QFileInfo::exists(c.exe), "缺少程序 " + native(c.exe));
@@ -775,6 +786,11 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
             auto &p = *it;
             p->start();
             require(p->waitForStarted(10000), p->errorString());
+            HANDLE child = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, DWORD(p->processId()));
+            const bool joined = child && AssignProcessToJobObject(group, child);
+            if (child)
+                CloseHandle(child);
+            require(joined || p->waitForFinished(25), "无法跟踪编码进程，已停止本阶段。");
         }
         bool running = true;
         QString error;
@@ -841,9 +857,12 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     active.setStaleLockTime(0);
     require(preview || active.tryLock(), "该素材已在其他窗口压制，已取消重复操作。");
     QFile log(logPath);
-    if (!preview)
+    if (!preview && !ctl.monitor)
         require(log.open(QFile::WriteOnly | QFile::Append), "无法写入日志目录。");
+    const auto prefix = "[" + QFileInfo(j.input).fileName() + " / " + j.encoder + "] ";
     auto write = [&](QString s) {
+        if (ctl.monitor && !s.trimmed().isEmpty())
+            ctl.monitor(prefix + s.trimmed());
         if (log.isOpen()) {
             log.write(s.toUtf8());
             log.flush();
@@ -904,6 +923,7 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
             if (ctl.stop)
                 throw QString("已取消");
         }
+        write("\n── " + st.title + " ──\n");
         notify(st.title, "", done * 100 / total);
         QString tail;
         QElapsedTimer clock;

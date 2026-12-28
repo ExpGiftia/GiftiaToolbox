@@ -1842,7 +1842,7 @@ class Studio final : public QWidget {
         top->addStretch();
         top->addWidget(button("清理已完成", "trash-2", "flat", [this] {
             for (auto t : entries.keys())
-                if (t->finished && !t->floating) {
+                if (t->finished && !t->floating && !t->console && !t->errorWindow) {
                     TaskRun::all.removeOne(t);
                     delete entries.take(t);
                     t->deleteLater();
@@ -2351,12 +2351,17 @@ class Studio final : public QWidget {
     }
     void closeEvent(QCloseEvent *e) override {
         if (!TaskRun::active())
-            for (auto t : TaskRun::all)
+            for (auto t : TaskRun::all) {
                 if (t->floating)
                     t->floating->close();
+                if (t->console)
+                    t->console->close();
+                if (t->errorWindow)
+                    t->errorWindow->close();
+            }
         if (busy || (TaskRun::active())) {
             e->ignore();
-            message("任务仍在运行，请先停止或等待完成。");
+            message("任务仍在运行，请先终止或等待完成。");
             return;
         }
         save();

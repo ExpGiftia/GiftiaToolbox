@@ -89,7 +89,9 @@ inline void schedule(const Args &files, Json cfg, Control &ctl, const QString &l
             } catch (QString e) {
                 result = e;
             }
-            {
+            if (ctl.monitor) {
+                ctl.monitor("[" + num(k + 1) + "] " + j.encoder + "  " + native(j.input) + "\n" + result);
+            } else {
                 QMutexLocker lock(&logMutex);
                 QFile target(log), src(part);
                 if (target.open(QFile::Append | QFile::WriteOnly)) {

@@ -66,18 +66,83 @@ class TaskRun final : public QObject {
         if (finished)
             return stage;
         if (ctl.stop)
-            return "正在停止…";
+            return "正在终止…";
         if (ctl.hold)
             return ctl.running > ctl.paused.load() ? "正在暂停…" : "已暂停";
         return num(good + bad) + " / " + num(plan.count) + "    ·    " + stage + "    " + num(percent) + "%";
     }
+    QString logFile;
+    std::atomic_bool logError = false;
+    QPointer<QDialog> errorWindow;
+    QPointer<QLabel> errorSummary;
+    void reportError() {
+        if (errorWindow && errorSummary && errorWindow->isVisible()) {
+            errorSummary->setText(errors.left(510));
+            return;
+        }
+        auto d = new QDialog(nullptr, Qt::Window);
+        d->setObjectName("encodeFailure");
+        errorWindow = d;
+        d->setWindowIcon(QIcon(picture("logo", {64, 64})));
+        d->setAttribute(Qt::WA_DeleteOnClose);
+        d->setWindowTitle("Giftia 工具箱  ·  压制失败");
+        d->setMinimumWidth(510);
+        auto l = col(d, 20, 12);
+        l->addWidget(label("压制失败", "h2"));
+        auto scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFixedHeight(84);
+        errorSummary = label(errors.left(510));
+        errorSummary->setWordWrap(true);
+        errorSummary->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        errorSummary->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        scroll->setWidget(errorSummary);
+        l->addWidget(scroll);
+        l->addWidget(label("批次结束后，可在任务管理中将未完成项退回队列。", "muted"));
+        bool saved = !logError && QFileInfo(logFile).size() > 0;
+        auto help =
+            label(saved ? "寻求帮助时，请附上本次压制日志和报错截图。分享前请检查并遮挡私人路径等敏感信息。"
+                        : "日志写入失败，请检查磁盘空间和 log 目录权限。寻求帮助时，请附上报错截图。",
+                  "tip");
+        l->addWidget(help);
+        if (saved) {
+            auto path = label(native(logFile), "muted");
+            path->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            path->setWordWrap(true);
+            l->addWidget(path);
+        }
+        auto actions = row();
+        l->addLayout(actions);
+        if (saved) {
+            actions->addWidget(button("打开日志", "file", "soft", [path = logFile] { openPath(path); }));
+            actions->addWidget(button("定位文件", "folder-open", "", [path = logFile] {
+                auto exe = qEnvironmentVariable("SystemRoot") + "/explorer.exe";
+                if (!QProcess::startDetached(exe, {"/select,", native(path)}))
+                    openPath(QFileInfo(path).absolutePath());
+            }));
+        } else
+            actions->addWidget(button("查看控制台", "terminal", "soft", [this] { openConsole(); }));
+        actions->addStretch();
+        actions->addWidget(button("知道了", "check", "primary", [d] { d->close(); }));
+        d->show();
+        d->raise();
+        d->activateWindow();
+    }
     void run() {
-        QDir().mkpath(home() + "/log");
-        auto log = home() + "/log/" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + "-" +
-                   QUuid::createUuid().toString(QUuid::Id128).left(6) + ".txt";
+        ctl.monitor = [this](QString chunk) { record(chunk); };
+        clock.start();
+        auto now = QDateTime::currentDateTime();
+        auto directory = home() + "/log/压制日志/" + now.toString("yyyy-MM-dd");
+        QDir().mkpath(directory);
+        auto log = logFile = directory + "/压制_" + now.toString("yyyy-MM-dd_HH-mm-ss") + "_" +
+                             QUuid::createUuid().toString(QUuid::Id128).left(8) + ".txt";
         for (int i = 0; i < files.size(); ++i)
             for (const auto &j : expand(files[i], rowOptions(cfg, i)))
                 keys.insert(identity(j));
+        record("Giftia Toolbox  ·  " + QSysInfo::prettyProductName() + "  ·  " + CpuInfo().model);
+        record("FFmpeg " + (activeVersion().isEmpty() ? QString("本地基线") : activeVersion()) + "  ·  " +
+               num(plan.count) + " 项  ·  " + num(plan.lanes) + " 路");
+        record("准备开始  ·  " + title);
         auto thread = QThread::create([this, log] {
             Dispatch hooks;
             hooks.begin = [this](int lanes, int count) {
@@ -110,8 +175,10 @@ class TaskRun final : public QObject {
                             fileState[i] = "已完成 " + num(successes[i].size()) + " 项";
                         } else if (!ctl.stop) {
                             ++bad;
+                            record(result);
                             errors += QFileInfo(files[i]).fileName() + "    " + friendlyError(result) + "\n";
                             fileState[i] = "失败，待重试";
+                            reportError();
                         }
                     },
                     Qt::QueuedConnection);
@@ -124,16 +191,16 @@ class TaskRun final : public QObject {
                 percent = 100;
             stage = (ctl.stop ? QString("已取消   ·   ") : QString()) + "完成 " + num(good) +
                     " 项   ·   失败 " + num(bad) + " 项";
+            record(stage);
             for (int i = 0; i < files.size(); i++)
                 if (incomplete(i))
                     fileState[i] = ctl.stop ? "已取消，待重试" : "失败，待重试";
-            if (!errors.isEmpty() && !ctl.stop) {
-                auto box =
-                    new QMessageBox(QMessageBox::Warning, "压制失败",
-                                    errors.left(700) + "\n在主界面任务管理中可退回未完成项。", QMessageBox::Ok);
-                box->setTextFormat(Qt::PlainText);
-                box->setAttribute(Qt::WA_DeleteOnClose);
-                box->show();
+            if (logError && errors.isEmpty()) {
+                auto msg = new QMessageBox(QMessageBox::Warning, "压制日志写入失败",
+                                           "请检查压制日志目录权限和磁盘空间。最近输出可在控制台查看。",
+                                           QMessageBox::Ok);
+                msg->setAttribute(Qt::WA_DeleteOnClose);
+                msg->show();
             }
         });
         connect(thread, &QThread::finished, thread, &QObject::deleteLater);
@@ -160,14 +227,16 @@ class TaskRun final : public QObject {
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
         ctl.hold = !ctl.hold;
+        record(ctl.hold ? "已请求暂停" : "继续压制");
     }
     void cancel(QWidget *parent) {
         if (finished || ctl.stop)
             return;
-        if (QMessageBox::question(parent, "停止任务", "停止本批次的运行与等待项？已完成的文件会保留。",
+        if (QMessageBox::question(parent, "终止任务", "终止本批次的运行与等待项？已完成的文件会保留。",
                                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes ||
             finished)
             return;
+        record("已请求终止");
         ctl.stop = true;
         ctl.hold = false;
     }
@@ -185,6 +254,123 @@ class TaskRun final : public QObject {
             return "请检查磁盘空间。";
         return e.section('\n', 0, 0).left(175);
     }
+    // Keep a bounded tail even when the optional console is closed.
+    QPointer<QDialog> console;
+    QMutex monitorLock;
+    QStringList tail;
+    qint64 sequence = 0;
+    int tailSize = 0;
+    QElapsedTimer clock;
+    QString prefix() const {
+        // FILETIME uses 100 ns units since 1601. Stamp receipt, not media PTS.
+        FILETIME ft{};
+        GetSystemTimePreciseAsFileTime(&ft);
+        const auto ticks = (quint64(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+        const auto us = (ticks - 116444736000000000ULL) / 10;
+        auto local = QDateTime::fromMSecsSinceEpoch(qint64(us / 1000));
+        return "[" + local.toString("yyyy-MM-dd HH:mm:ss.zzz") +
+               QString::number(us % 1000).rightJustified(3, '0') + local.toString("ttt") + "] [+" +
+               QString::number(clock.nsecsElapsed() / 1e9, 'f', 6) + "s] ";
+    }
+    void record(QString chunk) {
+        chunk = chunk.trimmed();
+        if (chunk.isEmpty())
+            return;
+        QMutexLocker lock(&monitorLock);
+        QFile log(logFile);
+        const QString stamp = prefix();
+        chunk.replace("\r\n", "\n").replace('\r', '\n');
+        chunk = stamp + chunk.replace("\n", "\n" + stamp);
+        const auto bytes = (chunk + "\n").toUtf8();
+        if (!log.open(QFile::WriteOnly | QFile::Append) || log.write(bytes) != bytes.size() || !log.flush())
+            logError = true;
+        chunk = chunk.right(65536);
+        tail.append(chunk);
+        ++sequence;
+        tailSize += chunk.size();
+        while (tailSize > 192 * 1024 || tail.size() > 1000)
+            tailSize -= tail.takeFirst().size();
+    }
+    void openConsole() {
+        if (console) {
+            console->showNormal();
+            console->raise();
+            console->activateWindow();
+            return;
+        }
+        auto d = new QDialog(nullptr, Qt::Window);
+        console = d;
+        d->setAttribute(Qt::WA_DeleteOnClose);
+        d->setWindowTitle("Giftia 工具箱  ·  编码控制台  ·  " + title);
+        d->setWindowIcon(QIcon(picture("logo", {64, 64})));
+        d->resize(QSize(840, 500).boundedTo(d->screen()->availableGeometry().size() - QSize(36, 58)));
+        auto l = col(d, 16, 12);
+        auto top = row();
+        l->addLayout(top);
+        top->addWidget(label("编码控制台", "h2"));
+        top->addStretch();
+        auto state = label(summary(), "accent");
+        top->addWidget(state);
+        auto outputView = new QPlainTextEdit;
+        outputView->setReadOnly(true);
+        outputView->setMaximumBlockCount(1500);
+        outputView->setStyleSheet("QPlainTextEdit{background:#101622;color:#dbe6ff;border:1px solid "
+                                  "#36435d;padding:12px;selection-background-color:#435ddd;}");
+        l->addWidget(outputView, 1);
+        auto bar = new QProgressBar;
+        bar->setTextVisible(false);
+        bar->setFixedHeight(5);
+        l->addWidget(bar);
+        auto bottom = row();
+        l->addLayout(bottom);
+        auto follow = new QCheckBox("自动滚动");
+        follow->setChecked(true);
+        bottom->addWidget(follow);
+        bottom->addWidget(button("复制", "copy", "flat", [outputView] {
+            auto cur = outputView->textCursor();
+            if (cur.hasSelection())
+                outputView->copy();
+            else
+                QApplication::clipboard()->setText(outputView->toPlainText());
+        }));
+        bottom->addStretch();
+        bottom->addWidget(button("日志", "file", "flat", [this] {
+            if (QFileInfo::exists(logFile))
+                openPath(logFile);
+        }));
+        auto pause = button("暂停", "pause", "soft", [this, d] { pauseOrResume(d); });
+        auto stop = button("终止", "square", "", [this, d] { cancel(d); });
+        bottom->addWidget(pause);
+        bottom->addWidget(stop);
+        bottom->addWidget(button("关闭", "", "", [d] { d->close(); }));
+        auto timer = new QTimer(d);
+        auto refresh = [=, this, cursor = qint64(0)]() mutable {
+            QStringList added;
+            {
+                QMutexLocker lock(&monitorLock);
+                if (cursor != sequence) {
+                    auto from = qMax<qint64>(0, tail.size() - (sequence - cursor));
+                    added = tail.mid(from);
+                    cursor = sequence;
+                }
+            }
+            if (!added.isEmpty()) {
+                auto sc = outputView->verticalScrollBar();
+                int past = sc->value();
+                outputView->appendPlainText(added.join("\n"));
+                sc->setValue(follow->isChecked() ? sc->maximum() : past);
+            }
+            state->setText(summary());
+            bar->setValue(percent);
+            pause->setText(ctl.hold ? "继续" : "暂停");
+            pause->setEnabled(!finished && !ctl.stop);
+            stop->setEnabled(!finished && !ctl.stop);
+        };
+        refresh();
+        connect(timer, &QTimer::timeout, d, refresh);
+        timer->start(180);
+        d->show();
+    }
     void openProgress(QWidget *host, Action manage) {
         if (floating) {
             floating->showNormal();
@@ -196,7 +382,7 @@ class TaskRun final : public QObject {
         d->setAttribute(Qt::WA_DeleteOnClose);
         d->setWindowTitle("Giftia 工具箱  ·  " + title);
         d->setWindowIcon(host->windowIcon());
-        d->resize(620, 236);
+        d->resize(710, 236);
         auto box = col(d, 12);
         box->addWidget(view(d, true, [] {}));
         floating = d;
@@ -229,6 +415,7 @@ class TaskRun final : public QObject {
         l->addLayout(actions);
         auto show = button("明细", "list", "flat", [details] { details->setVisible(!details->isVisible()); });
         actions->addWidget(show);
+        actions->addWidget(button("控制台", "terminal", "flat", [this] { openConsole(); }));
         auto folder = button("目录", "folder-open", "flat", [this] {
             if (!output.isEmpty())
                 openPath(QFileInfo(output).absolutePath());
@@ -241,7 +428,7 @@ class TaskRun final : public QObject {
         actions->addWidget(back);
         auto pause = button("暂停", "pause", "soft", [=, this] { pauseOrResume(host); });
         actions->addWidget(pause);
-        auto stop = button("停止", "square", "", [=, this] { cancel(host); });
+        auto stop = button("终止", "square", "", [=, this] { cancel(host); });
         actions->addWidget(stop);
         QPushButton *split = nullptr;
         if (!separate) {
