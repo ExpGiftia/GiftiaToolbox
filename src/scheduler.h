@@ -5,7 +5,7 @@
 struct Dispatch {
     std::function<void(int, int)> begin;
     std::function<void(int, QString, int, QString)> progress;
-    std::function<void(int, bool, QString)> end;
+    std::function<void(int, QString, bool, QString)> end;
 };
 inline Json rowOptions(const Json &cfg, int i) {
     auto rows = cfg["items"].toArray();
@@ -74,6 +74,9 @@ inline void schedule(const Args &files, Json cfg, Control &ctl, const QString &l
             if (capacity > 1 && j.encoder.startsWith("x264") && j.opt["threads"].toInt() == 0)
                 j.opt["threads"] = qMax(1, info.logical / capacity);
             QString part = log + "." + num(k + 1) + ".txt", result;
+            if (ctl.stop)
+                return;
+            ++ctl.running;
             bool ok = false;
             try {
                 result = perform(
@@ -102,7 +105,8 @@ inline void schedule(const Args &files, Json cfg, Control &ctl, const QString &l
                         QFile::remove(part);
                 }
             }
-            events.end(row, ok, result);
+            --ctl.running;
+            events.end(row, j.encoder, ok, result);
         });
     }
     pool.waitForDone();

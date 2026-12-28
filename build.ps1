@@ -11,7 +11,7 @@ if($LASTEXITCODE){throw "CMake configure failed"}
 & $cmake --build build\out --config Release --parallel
 if($LASTEXITCODE){throw "Build failed"}
 New-Item -ItemType Directory platforms,imageformats -Force | Out-Null
-'Core','Gui','Widgets','Svg' | ForEach-Object { Copy-Item "$Qt\bin\Qt6$_.dll" . }
+'Core','Gui','Widgets','Svg','Network' | ForEach-Object { Copy-Item "$Qt\bin\Qt6$_.dll" . }
 Copy-Item "$Qt\plugins\platforms\qwindows.dll" platforms
 Copy-Item "$Qt\plugins\imageformats\qjpeg.dll" imageformats
 

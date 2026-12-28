@@ -64,6 +64,28 @@ int main(int argc, char **argv) {
         expect(timer.elapsed() < 5000 && error.contains(action ? "取消" : "超时"),
                action ? "cancel child" : "timeout and kill child");
     }
+    {
+        Control ctl;
+        Stage task = {"pause", {{a.applicationFilePath(), {"--stall"}}}};
+        bool acknowledged = false;
+        std::thread control([&] {
+            QThread::msleep(150);
+            ctl.hold = true;
+            QThread::msleep(1250);
+            acknowledged = (ctl.paused == 1);
+            ctl.hold = false;
+            QThread::msleep(150);
+            ctl.stop = true;
+        });
+        QString error;
+        try {
+            runStage(task, tmp.path(), ctl, 1, noop);
+        } catch (const QString &e) {
+            error = e;
+        }
+        control.join();
+        expect(acknowledged && error.contains("取消") && !ctl.paused, "pause excludes timeout and resumes");
+    }
     auto catalog = nvCatalog();
     if (QFileInfo::exists(nv())) {
         for (auto line : nvQuery({"--option-list"}).split('\n'))
@@ -134,6 +156,18 @@ int main(int argc, char **argv) {
         expect(click(t), "tab switch");
     expect(click("MediaInfo") && click("原始模式") && click("整理视图"), "MediaInfo views");
     expect(click("设置"), "dedicated settings tab");
+    QComboBox *theme = nullptr;
+    for (auto c : w.findChildren<QComboBox *>())
+        if (c->property("appearance").toBool())
+            theme = c;
+    expect(theme && theme->itemText(2) == "跟随系统", "third appearance choice");
+    for (int pref : {1, 0, 2}) {
+        paintTheme(pref);
+        pump();
+        expect(theme->currentIndex() == pref &&
+                   dark == (pref == 1 || (pref == 2 && a.styleHints()->colorScheme() == Qt::ColorScheme::Dark)),
+               "live theme change");
+    }
     for (auto box : w.findChildren<QCheckBox *>())
         if (box->text().contains("兼容模式") && !box->isChecked()) {
             QTimer::singleShot(20, [] {
@@ -145,5 +179,184 @@ int main(int argc, char **argv) {
         }
     expect(click("移除") && list->count() == 1, "remove row");
     expect(click("清空") && list->count() == 0, "clear queue");
+    expect(click("视频") && w.findChild<QComboBox *>("compressionPresets"), "main compression preset picker");
+    auto opts = defaults();
+    opts["naming"] = "classic";
+    auto input = tmp.filePath("source.mp4");
+    auto target = tmp.filePath("source_x264.mp4");
+    auto name = [&] { return namedOutput(expand(input, opts).first()); };
+    expect(name() == target, "classic x264 output");
+    opts["mode"] = "x265";
+    expect(name() == tmp.filePath("source_x265.mp4"), "classic x265 output");
+    opts["mode"] = "nv7000";
+    expect(name() == tmp.filePath("source_NVEnc.mp4"), "classic NVEnc output");
+    opts["naming"] = "elegant";
+    expect(name() == tmp.filePath("source [NVEnc 7000].mp4"), "elegant output");
+    opts["naming"] = "plain";
+    expect(name() == input, "plain output");
+    opts["naming"] = "classic";
+    opts["mode"] = "crf";
+    opts["name"] = "demo_x264.mp4";
+    expect(name() == tmp.filePath("demo_x264.mp4"), "avoid repeated suffix or extension");
+    opts.remove("name");
+    opts["also"] = QJsonArray{"x264_64-10bit.exe", "x264_64-10bit.exe"};
+    expect(expand(input, opts).size() == 2, "deduplicate encoders");
+    opts["doneVariants"] = QJsonArray{"x264_64-8bit.exe"};
+    expect(expand(input, opts).size() == 1 && expand(input, opts).first().encoder == "x264_64-10bit.exe",
+           "retry only failed encoder");
+    opts.remove("doneVariants");
+    opts.remove("also");
+    if (!QFileInfo::exists(ff()) || !QFileInfo::exists(tool("x264_64-8bit.exe")))
+        return 0;
+    expect(QProcess::execute(ff(), {"-v", "error", "-f", "lavfi", "-i", "testsrc2=s=240x160:r=30:d=0.4", "-c:v",
+                                    "libx264", input}) == 0,
+           "generate UI fixture");
+    auto writeTarget = [&](QByteArray data) {
+        QFile previous(target);
+        if (!previous.open(QFile::WriteOnly) || previous.write(data) != data.size())
+            std::exit(3);
+    };
+    auto content = [&] {
+        QFile read(target);
+        read.open(QFile::ReadOnly);
+        return read.readAll();
+    };
+    writeTarget("old");
+    auto guarded = [&](Json cfg, bool change) {
+        auto job = expand(input, cfg).first();
+        Control ctl;
+        ctl.outputs.insert({input, job.encoder}, {target, outputVersion(target)});
+        if (change)
+            writeTarget("newer version");
+        try {
+            perform(job, ctl, [](auto, auto, int) {}, tmp.filePath("test.log"));
+        } catch (const QString &error) {
+            return error;
+        }
+        return QString();
+    };
+    Json broken = opts;
+    broken["extra"] = "--not-a-valid-option";
+    expect(!guarded(broken, false).isEmpty() && content() == "old", "failed encode preserves existing target");
+    expect(guarded(opts, true).contains("已变化") && content() == "newer version",
+           "stale overwrite approval rejected");
+    Studio interactive;
+    interactive.setAttribute(Qt::WA_DontShowOnScreen);
+    interactive.show();
+    interactive.load({input});
+    pump();
+    auto startButton = [&]() -> QPushButton * {
+        for (auto b : interactive.findChildren<QPushButton *>())
+            if (b->text().trimmed() == "开始压制")
+                return b;
+        return nullptr;
+    };
+    auto noSplitButtons = [&]() {
+        for (auto b : interactive.findChildren<QPushButton *>())
+            if (b->isVisible() && b->text().contains("分离窗口"))
+                return false;
+        return true;
+    };
+    expect(noSplitButtons(), "no split button on primary screen");
+    auto start = startButton();
+    expect(start && start->isEnabled(), "ready to run GUI fixture");
+    auto interact = [&](QString text) {
+        for (auto b : interactive.findChildren<QPushButton *>())
+            if (b->isVisible() && b->text().trimmed() == text) {
+                b->click();
+                pump();
+                return true;
+            }
+        return false;
+    };
+    for (QString action : Args{"取消", "保留两份", "覆盖"}) {
+        bool confirmed = false;
+        QTimer timer;
+        bool answered = false;
+        QObject::connect(&timer, &QTimer::timeout, [&] {
+            auto dialog = a.activeModalWidget();
+            if (dialog && dialog->windowTitle() == "开始前确认") {
+                if (action == "覆盖")
+                    dialog->findChild<QCheckBox *>()->setChecked(true);
+                for (auto b : dialog->findChildren<QPushButton *>())
+                    if (b->text() == "确认开始") {
+                        confirmed = true;
+                        b->click();
+                        return;
+                    }
+            }
+            if (auto box = qobject_cast<QMessageBox *>(a.activeModalWidget())) {
+                if (box->windowTitle() == "文件已存在") {
+                    for (auto b : box->buttons())
+                        if (b->text() == action) {
+                            answered = true;
+                            b->click();
+                            return;
+                        }
+                }
+                std::cerr << box->text().toStdString() << std::endl;
+                std::exit(7);
+            }
+        });
+        timer.start(30);
+        start->click();
+        if (action == "保留两份") {
+            expect(TaskRun::active() == 1, "task manager tracks launch");
+            auto run = TaskRun::all.first();
+            expect(interact("分离窗口") && run->floating && run->floating->isVisible(),
+                   "detach running batch from manager");
+            auto window = run->floating.data();
+            run->openProgress(&interactive, [] {});
+            expect(window == run->floating, "one progress window per run");
+            run->floating->close();
+            pump();
+            expect(!run->floating && interact("单文件") && noSplitButtons(),
+                   "return from floating progress to editor");
+            for (auto b : interactive.findChildren<QPushButton *>())
+                if (b->isVisible() && b->text().startsWith("任务管理")) {
+                    b->click();
+                    break;
+                }
+        }
+        QElapsedTimer elapsed;
+        elapsed.start();
+        while ((!answered || TaskRun::active()) && elapsed.elapsed() < 10000) {
+            pump();
+            QThread::msleep(10);
+        }
+        timer.stop();
+        expect(answered && !TaskRun::active(), "GUI collision dialog and return");
+        expect(confirmed == (action != "取消"), "mandatory launch confirmation");
+        if (confirmed) {
+            auto task = TaskRun::all.first();
+            expect(task->finished && task->good == 1, "managed encode completed");
+
+            if (action == "覆盖") {
+                expect(task->floating && task->floating->isVisible(), "optional floating progress");
+                task->floating->close();
+                pump();
+            }
+            expect(interact("明细") && interact("单文件"), "embedded task manager and return to editing");
+        }
+        expect(action == "覆盖" ? content().size() > 1000 : content() == "newer version",
+               "GUI replacement only on approval");
+        if (action == "保留两份")
+            expect(QFileInfo(tmp.filePath("source_x264 (2).mp4")).size() > 1000, "GUI separate copy");
+    }
+    LoadPlan crowded;
+    crowded.count = 4;
+    crowded.lanes = 4;
+    crowded.limit = 2;
+    bool warned = false, split = false;
+    QTimer::singleShot(40, [&] {
+        if (auto d = qobject_cast<QDialog *>(a.activeModalWidget())) {
+            for (auto b : d->findChildren<QPushButton *>())
+                if (b->text() == "仍然开始" && b->isVisible())
+                    warned = true;
+            d->reject();
+        }
+    });
+    expect(!confirmLaunch(&interactive, crowded, "load", split, [] {}) && warned,
+           "overload warning and cancel");
     return 0;
 }

@@ -85,8 +85,18 @@ struct Job {
     QString input, encoder;
     Json opt;
 };
+struct OutputDecision {
+    QString path;
+    QByteArray approvedVersion;
+};
+using JobKey = QPair<QString, QString>;
+QString namedOutput(const Job &j);
+QByteArray outputVersion(QString path);
 struct Control {
+    // Populated only by the interactive preflight. Never accept approval from JSON.
+    QHash<JobKey, OutputDecision> outputs;
     std::atomic_bool stop = false, hold = false;
+    std::atomic_int running = 0, paused = 0;
 };
 using Notify = std::function<void(QString, QString, int)>;
 Args encoders(QString prefix);

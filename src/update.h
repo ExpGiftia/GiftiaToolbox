@@ -108,7 +108,9 @@ inline QString refresh() {
             avs.write("BlankClip(length=1,width=64,height=64,pixel_type=\"YV12\")\n");
             avs.close();
             run(bin + "/ffmpeg.exe",
-                {"-v", "error", "-i", native(avs.fileName()), "-frames:v", "1", "-f", "null", "-"}, 12000);
+                {"-v", "error", "-f", "avisynth", "-i", native(avs.fileName()), "-frames:v", "1", "-f", "null",
+                 "-"},
+                12000);
         }
     };
     check(dest);

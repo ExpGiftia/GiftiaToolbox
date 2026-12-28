@@ -1,6 +1,7 @@
 #include "engine.h"
 #define NOMINMAX
 #include <windows.h>
+#include <tlhelp32.h>
 #include <vector>
 #include <memory>
 #include <cmath>
@@ -106,7 +107,10 @@ static double ratio(QString s) {
     return a.value(0).toDouble() / qMax(1., a.value(1, "1").toDouble());
 }
 Args probeArgs(QString f) {
-    return {"-v", "error", "-show_streams", "-show_format", "-of", "json", native(f)};
+    Args args = {"-v", "error", "-show_streams", "-show_format", "-of", "json"};
+    if (isScript(f))
+        args << "-f" << "avisynth";
+    return args << native(f);
 }
 Media parseProbe(const QByteArray &json) {
     Media m;
@@ -167,9 +171,20 @@ QList<Job> expand(QString input, Json o) {
     if (mode == "x265")
         return {{input, o["hevc"].toString("x265_64-8bit[gcc].exe"), o}};
     jobs.append({input, cpu, o});
-    for (auto v : o["also"].toArray())
-        if (v.toString() != cpu)
+    QSet<QString> seen{cpu.toCaseFolded()};
+    for (auto v : o["also"].toArray()) {
+        if (!seen.contains(v.toString().toCaseFolded()))
             jobs.append({input, v.toString(), o});
+        seen.insert(v.toString().toCaseFolded());
+    }
+    if (jobs.size() > 1 && !o["doneVariants"].toArray().isEmpty()) {
+        QList<Job> retry;
+        for (const auto &j : jobs)
+            if (!o["doneVariants"].toArray().contains(j.encoder))
+                retry << j;
+        if (!retry.isEmpty())
+            return retry;
+    }
     return jobs;
 }
 static QString outputPath(QString folder, QString base, QString ext) {
@@ -198,21 +213,22 @@ static Args splitParams(QString s) {
     return a;
 }
 static Cmd convert(Args a, QString exe = {}) {
+    for (int i = a.size() - 2; i >= 0; --i)
+        if (a[i] == "-i" && isScript(a[i + 1])) {
+            a.insert(i, "avisynth");
+            a.insert(i, "-f");
+        }
     return {exe.isEmpty() ? ff() : exe, Args{"-hide_banner", "-nostdin", "-y", "-v", "warning", "-stats"} + a};
 }
 static QString readSetting(Json o, QString k) {
     return QDir::fromNativeSeparators(o[k].toString().trimmed());
 }
-Plan prepare(Job j, Media m, QString temp) {
-    Plan p;
-    p.cwd = temp;
-    const Json o = j.opt;
+QString namedOutput(const Job &j) {
+    const Json &o = j.opt;
     auto str = [&](QString k) { return o[k].toString(); };
-    auto integer = [&](QString k) { return o[k].toInt(); };
-    QString op = o["op"].toString("encode"), mode = str("mode"), input = j.input, in = native(input);
+    QString input = j.input, mode = str("mode"), op = o["op"].toString("encode");
     bool gpu = mode.startsWith("nv"), hevc = mode == "x265", bili = mode == "bili" || mode == "nvBili",
          uhd = mode == "uhd";
-    bool patman = j.encoder.startsWith("x264_Patman");
     QString dir = readSetting(o, "out");
     if (dir.isEmpty())
         dir = QFileInfo(input).absolutePath();
@@ -221,18 +237,14 @@ Plan prepare(Job j, Media m, QString temp) {
     QString tag = op == "encode" ? (gpu ? "NVEnc" : hevc ? "x265" : "x264") : op;
     if (!gpu && !hevc && op == "encode" && !o["also"].toArray().isEmpty())
         tag = QFileInfo(j.encoder).completeBaseName();
-    if (bili)
+    const QString encoder = tag;
+    if (op == "encode" && bili)
         tag += "_Bili_6000";
-    if (uhd)
+    if (op == "encode" && uhd)
         tag += "_4K_CRF18";
-    if (gpu && !bili)
+    if (op == "encode" && gpu && !bili)
         tag += "_" + (mode == "nvFast" ? QString("Fast") : mode.mid(2));
-    QString audio = str("audio"), external = readSetting(o, "external");
-    QString audioSrc = external.isEmpty() ? in : native(external);
-    bool avsInput = isScript(input), paste = str("avs") == "paste" || input == userScript();
-    bool pr = str("avs") == "pr", modern = pr || str("avsSource") == "plus" || str("avsSource").isEmpty();
-    bool avs = avsInput || paste || pr || str("avs") == "bridge";
-    QString server = modern ? ff() : legacy();
+
     if (op == "audio")
         ext = "m4a";
     if (op == "wav")
@@ -245,9 +257,66 @@ Plan prepare(Job j, Media m, QString temp) {
         ext = "png";
     QString customName = str("name").trimmed();
     require(!customName.contains(QRegularExpression(R"([\\/:*?"<>|])")), "输出文件名包含不支持的字符。");
-    if (!customName.isEmpty())
+
+    if (!customName.isEmpty()) {
         base = customName;
-    p.output = outputPath(dir, base + "_" + tag, ext);
+        if (base.endsWith("." + ext, Qt::CaseInsensitive))
+            base.chop(ext.size() + 1);
+    }
+    require(!base.isEmpty() && !base.endsWith('.') && !base.endsWith(' '), "请输入有效文件名。");
+    auto style = o["naming"].toString("detail");
+    if (style == "classic")
+        tag = encoder;
+    if (style == "plain" && o["also"].toArray().isEmpty())
+        tag.clear();
+    if (!tag.isEmpty()) {
+        auto ending = style == "elegant" ? " [" + tag.replace('_', ' ') + "]" : "_" + tag;
+        if (!base.endsWith(ending, Qt::CaseInsensitive))
+            base += ending;
+    }
+    return QDir(dir).absoluteFilePath(base + "." + ext);
+}
+QByteArray outputVersion(QString path) {
+    HANDLE h = CreateFileW(reinterpret_cast<LPCWSTR>(native(path).utf16()), FILE_READ_ATTRIBUTES,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return {};
+    BY_HANDLE_FILE_INFORMATION f{};
+    bool ok = GetFileInformationByHandle(h, &f);
+    CloseHandle(h);
+    if (!ok || f.nNumberOfLinks != 1 ||
+        (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)))
+        return {};
+    QByteArray version;
+    QDataStream stream(&version, QIODevice::WriteOnly);
+    stream << quint32(f.dwVolumeSerialNumber) << quint32(f.nFileIndexHigh) << quint32(f.nFileIndexLow)
+           << quint32(f.ftLastWriteTime.dwHighDateTime) << quint32(f.ftLastWriteTime.dwLowDateTime)
+           << quint32(f.nFileSizeHigh) << quint32(f.nFileSizeLow);
+    return version;
+}
+Plan prepare(Job j, Media m, QString temp) {
+    Plan p;
+    p.cwd = temp;
+    const Json o = j.opt;
+    auto str = [&](QString k) { return o[k].toString(); };
+    auto integer = [&](QString k) { return o[k].toInt(); };
+    QString op = o["op"].toString("encode"), mode = str("mode"), input = j.input, in = native(input);
+    bool gpu = mode.startsWith("nv"), hevc = mode == "x265", bili = mode == "bili" || mode == "nvBili",
+         uhd = mode == "uhd";
+    bool patman = j.encoder.startsWith("x264_Patman");
+    QString audio = str("audio"), external = readSetting(o, "external");
+    QString audioSrc = external.isEmpty() ? in : native(external);
+    bool avsInput = isScript(input), paste = str("avs") == "paste" || input == userScript();
+    bool pr = str("avs") == "pr", modern = pr || str("avsSource") == "plus" || str("avsSource").isEmpty();
+    bool avs = avsInput || paste || pr || str("avs") == "bridge";
+    QString server = modern ? ff() : legacy();
+    p.output = namedOutput(j);
+    QString ext = suffix(p.output);
+    if (!o.contains("naming")) {
+        QFileInfo fi(p.output);
+        p.output = outputPath(fi.absolutePath(), fi.completeBaseName(), ext);
+    }
     p.tempOut = temp + "/result." + ext;
     QString result = native(p.tempOut);
     auto add = [&](QString title, Cmd cmd) { p.stages.append({title, {cmd}}); };
@@ -634,6 +703,50 @@ Plan prepare(Job j, Media m, QString temp) {
     return p;
 }
 
+// Pause only threads owned by this stage's child processes. Handles stay open
+// until resume to avoid touching any reused thread IDs.
+static void pauseChildren(const std::vector<std::unique_ptr<QProcess>> &procs, Control &ctl) {
+    QSet<DWORD> pids;
+    for (auto &p : procs)
+        if (p->state() != QProcess::NotRunning && p->processId())
+            pids.insert(DWORD(p->processId()));
+    QList<HANDLE> suspended;
+    auto resume = qScopeGuard([&] {
+        for (auto h : suspended) {
+            ResumeThread(h);
+            CloseHandle(h);
+        }
+    });
+    auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) {
+        ctl.hold = false;
+        return;
+    }
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    if (Thread32First(snapshot, &entry))
+        do {
+            if (!pids.contains(entry.th32OwnerProcessID))
+                continue;
+            auto h =
+                OpenThread(THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID);
+            if (!h)
+                continue;
+            if (GetProcessIdOfThread(h) == entry.th32OwnerProcessID && SuspendThread(h) != DWORD(-1))
+                suspended.append(h);
+            else
+                CloseHandle(h);
+        } while (Thread32Next(snapshot, &entry));
+    CloseHandle(snapshot);
+    if (suspended.isEmpty()) {
+        ctl.hold = false;
+        return;
+    }
+    ++ctl.paused;
+    while (ctl.hold && !ctl.stop)
+        QThread::msleep(50);
+    --ctl.paused;
+}
 static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, std::function<void(QString)> read,
                      QString priority = "normal") {
     std::vector<std::unique_ptr<QProcess>> procs;
@@ -672,6 +785,12 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
             running = false;
             if (ctl.stop)
                 throw QString("已取消");
+            if (ctl.hold) {
+                pauseChildren(procs, ctl);
+                idle.restart();
+                if (ctl.stop)
+                    throw QString("已取消");
+            }
             if (idle.elapsed() > timeout * 1000LL)
                 throw QString("编码无响应，已超时退出。");
             if (idle.elapsed() > 3000) {
@@ -754,6 +873,9 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     auto plan = prepare(j, m, temp.path());
     if (preview)
         return plan.display();
+    const auto decision = ctl.outputs.value({j.input, j.encoder});
+    if (!decision.path.isEmpty())
+        plan.output = decision.path;
     write("\n" + QDateTime::currentDateTime().toString(Qt::ISODate) + "\n" + plan.display() + "\n");
     if (!plan.script.isEmpty()) {
         QFile f(plan.scriptFile);
@@ -774,6 +896,14 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     for (auto &st : plan.stages) {
         if (ctl.stop)
             throw QString("已取消");
+        if (ctl.hold) {
+            ++ctl.paused;
+            while (ctl.hold && !ctl.stop)
+                QThread::msleep(50);
+            --ctl.paused;
+            if (ctl.stop)
+                throw QString("已取消");
+        }
         notify(st.title, "", done * 100 / total);
         QString tail;
         QElapsedTimer clock;
@@ -816,19 +946,33 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     require(!ctl.stop, "已取消");
     // Same-volume atomic publication. Never replace a concurrent writer's file.
     QString target = plan.output;
-    for (int n = 2;; ++n) {
+    if (!decision.approvedVersion.isEmpty()) {
+        const auto id = QCryptographicHash::hash(QFileInfo(target).canonicalFilePath().toCaseFolded().toUtf8(),
+                                                 QCryptographicHash::Sha256);
+        QLockFile publish(QDir::tempPath() + "/giftia-publish-" + QString::fromLatin1(id.toHex()) + ".lock");
+        require(publish.tryLock(), "该成品正在被其他窗口发布，已取消覆盖。");
+        require(outputVersion(target) == decision.approvedVersion, "同名文件在确认后已变化，已取消覆盖。");
         require(!ctl.stop, "已取消");
-        if (MoveFileW(reinterpret_cast<LPCWSTR>(native(plan.tempOut).utf16()),
-                      reinterpret_cast<LPCWSTR>(native(target).utf16())))
-            break;
-        auto code = GetLastError();
-        require((code == ERROR_ALREADY_EXISTS || code == ERROR_FILE_EXISTS) && n < 10000,
-                "无法发布成品，请检查文件权限和磁盘空间。");
-        auto fi = QFileInfo(plan.output);
-        auto base = fi.completeBaseName();
-        base.remove(QRegularExpression(R"( \(\d+\)$)"));
-        target = fi.absolutePath() + "/" + base + " (" + num(n) + ")." + fi.suffix();
-    }
+        require(MoveFileExW(reinterpret_cast<LPCWSTR>(native(plan.tempOut).utf16()),
+                            reinterpret_cast<LPCWSTR>(native(target).utf16()),
+                            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH),
+                "无法覆盖同名文件，请检查权限或文件占用。");
+    } else
+        for (int n = 2;; ++n) {
+            require(!ctl.stop, "已取消");
+            if (MoveFileW(reinterpret_cast<LPCWSTR>(native(plan.tempOut).utf16()),
+                          reinterpret_cast<LPCWSTR>(native(target).utf16())))
+                break;
+            auto code = GetLastError();
+            require(decision.path.isEmpty() || (code != ERROR_ALREADY_EXISTS && code != ERROR_FILE_EXISTS),
+                    "目标位置新出现同名文件，已停止发布，请重试并确认。");
+            require((code == ERROR_ALREADY_EXISTS || code == ERROR_FILE_EXISTS) && n < 10000,
+                    "无法发布成品，请检查文件权限和磁盘空间。");
+            auto fi = QFileInfo(plan.output);
+            auto base = fi.completeBaseName();
+            base.remove(QRegularExpression(R"( \(\d+\)$)"));
+            target = fi.absolutePath() + "/" + base + " (" + num(n) + ")." + fi.suffix();
+        }
     plan.output = target;
     write("\n完成 " + native(plan.output) + "\n" + out.summary() + "\n");
     notify("完成", out.summary(), 100);

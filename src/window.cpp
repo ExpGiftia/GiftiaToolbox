@@ -5,6 +5,8 @@
 #include "nvpanel.h"
 #include "engine.h"
 #include <QtWidgets>
+#include <QtNetwork/QLocalServer>
+#include <QtNetwork/QLocalSocket>
 #include <QtSvg/QSvgRenderer>
 #include <functional>
 
@@ -16,7 +18,10 @@ QByteArray asset(QString name) {
     f.open(QFile::ReadOnly);
     return f.readAll();
 }
+extern bool dark;
 QPixmap picture(QString name, QSize size, QString color = "#65748e") {
+    if (dark && color != "#ffffff")
+        color = "#bed1ff";
     QSvgRenderer svg(asset(name + ".svg").replace("currentColor", color.toUtf8()));
     QPixmap pix(size * 2);
     pix.setDevicePixelRatio(2);
@@ -28,6 +33,55 @@ QPixmap picture(QString name, QSize size, QString color = "#65748e") {
 QIcon icon(QString name, QString color = "#65748e") {
     return QIcon(picture(name, {20, 20}, color));
 }
+int appearance = 2;
+bool dark = false;
+void paintTheme(int preference) {
+    appearance = preference;
+    dark = appearance == 1 ||
+           (appearance == 2 && QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
+    QPalette p = qApp->style()->standardPalette();
+    for (auto role : {QPalette::Window, QPalette::Button, QPalette::Base, QPalette::AlternateBase})
+        p.setColor(role, dark ? QColor("#1b2130") : QColor("#ffffff"));
+    for (auto role : {QPalette::WindowText, QPalette::ButtonText, QPalette::Text})
+        p.setColor(role, dark ? QColor("#e6eaf4") : QColor("#20293b"));
+    p.setColor(QPalette::PlaceholderText, dark ? QColor("#a1b1cd") : QColor("#697994"));
+    p.setColor(QPalette::Highlight, dark ? QColor("#384a78") : QColor("#e5ecff"));
+    p.setColor(QPalette::HighlightedText, dark ? Qt::white : Qt::black);
+    qApp->setPalette(p);
+    auto css = asset("light.qss");
+    if (dark)
+        css += "\n" + asset("dark.qss");
+    qApp->setStyleSheet(QString::fromUtf8(css).replace("@ASSET", home() + "/assets"));
+    for (auto w : QApplication::allWidgets()) {
+        if (auto b = qobject_cast<QPushButton *>(w); b && b->property("glyph").isValid())
+            b->setIcon(icon(b->property("glyph").toString(), b->property("ink").toString()));
+        if (auto combo = qobject_cast<QComboBox *>(w); combo && combo->property("appearance").toBool())
+            combo->setCurrentIndex(preference);
+        w->update();
+    }
+}
+class Preview : public QLabel {
+    QPixmap original;
+
+  public:
+    void setFrame(QPixmap img) {
+        original = std::move(img);
+        update();
+    }
+    void paintEvent(QPaintEvent *e) override {
+        QLabel::paintEvent(e);
+        if (original.isNull())
+            return;
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        QPainterPath path;
+        path.addRoundedRect(rect(), 10, 10);
+        painter.setClipPath(path);
+        QRect fit(QPoint(), original.size().scaled(size(), Qt::KeepAspectRatio));
+        fit.moveCenter(rect().center());
+        painter.drawPixmap(fit, original);
+    }
+};
 QLabel *label(QString text, QString role = "") {
     auto w = new QLabel;
     w->setTextFormat(Qt::PlainText);
@@ -58,8 +112,12 @@ QPushButton *button(QString text, QString glyph, QString role, Action act) {
     auto b = new QPushButton(text);
     b->setObjectName(role);
     b->setCursor(Qt::PointingHandCursor);
-    if (!glyph.isEmpty())
-        b->setIcon(icon(glyph, role == "primary" ? "#ffffff" : role == "soft" ? "#435ce1" : "#687996"));
+    if (!glyph.isEmpty()) {
+        auto ink = role == "primary" ? "#ffffff" : role == "soft" ? "#435ce1" : "#687996";
+        b->setProperty("glyph", glyph);
+        b->setProperty("ink", ink);
+        b->setIcon(icon(glyph, ink));
+    }
     b->setIconSize({17, 17});
     if (text.isEmpty()) {
         b->setFixedWidth(36);
@@ -108,8 +166,11 @@ class DropArea : public QFrame {
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.setBrush(underMouse() ? QColor("#edf3ff") : QColor("#f8faff"));
-        QPen line(underMouse() ? QColor("#7188ff") : QColor("#bdcaea"), 1.4);
+        p.setBrush(dark ? QColor(underMouse() ? "#263455" : "#1a263e")
+                        : (underMouse() ? QColor("#edf3ff") : QColor("#f8faff")));
+        QPen line(dark ? QColor(underMouse() ? "#92acff" : "#51668c")
+                       : (underMouse() ? QColor("#7188ff") : QColor("#bdcaea")),
+                  1.4);
         line.setDashPattern({5, 4});
         p.setPen(line);
         p.drawRoundedRect(rect().adjusted(1, 1, -1, -1), 13, 13);
@@ -117,12 +178,15 @@ class DropArea : public QFrame {
     void enterEvent(QEnterEvent *) override { update(); }
     void leaveEvent(QEvent *) override { update(); }
 };
+#include "tasks.h"
 class Studio final : public QWidget {
     Json opt = defaults();
-    bool queue = false, busy = false, detached = false;
+    bool queue = false, busy = false;
+    QFrame *headerPanel = nullptr, *footerPanel = nullptr;
+    QSet<QString> pendingChecks;
     CpuInfo processor;
     int current = 0, generation = 0;
-    QString single, lastOutput, logPath, logText;
+    QString single, lastOutput;
     Media meta;
     Control control;
     QFrame *body = nullptr, *left = nullptr, *right = nullptr, *tabs = nullptr;
@@ -130,11 +194,11 @@ class Studio final : public QWidget {
     QScrollArea *scroll = nullptr;
     QListWidget *list = nullptr;
     QProgressBar *progress = nullptr;
-    QPushButton *one = nullptr, *many = nullptr, *start = nullptr, *stop = nullptr, *hold = nullptr,
-                *add = nullptr, *reset = nullptr;
+    QPushButton *one = nullptr, *many = nullptr, *start = nullptr, *stop = nullptr, *add = nullptr,
+                *reset = nullptr;
     QLabel *status = nullptr, *phase = nullptr, *count = nullptr, *mediaTitle = nullptr, *summary = nullptr;
     QLineEdit *out = nullptr;
-    QComboBox *format = nullptr;
+    QComboBox *format = nullptr, *naming = nullptr;
     QList<QPushButton *> nav;
     QString value(QString k, QString fallback = {}) const { return opt.value(k).toString(fallback); }
     QString selected() const {
@@ -142,7 +206,7 @@ class Studio final : public QWidget {
                      : single;
     }
     void save() {
-        if (detached)
+        if (qApp->applicationName() == "GiftiaSmoke")
             return;
         Json safe = opt;
         for (auto k : {"name", "sub", "external", "poster", "script", "filter", "op", "avs", "subMode",
@@ -182,10 +246,19 @@ class Studio final : public QWidget {
         if (c->count())
             opt[key] = c->currentData().toString();
         connect(c, &QComboBox::activated, this, [=, this](int) {
+            if (key == "mode" && c->currentData().toString().startsWith("profile:")) {
+                auto name = c->currentData().toString().mid(8);
+                profiles->setCurrentText(name);
+                loadProfile(name);
+                return;
+            }
             opt[key] = c->currentData().toString();
             if (key == "cpu")
                 opt["followDepth"] = false;
             if (key == "mode") {
+                profiles->setCurrentIndex(0);
+                opt["rawNv"] = false;
+                opt["nvRate"] = 0;
                 opt["op"] = "encode";
                 if (value("mode") == "bili" || value("mode") == "nvBili")
                     opt["size"] = "1080";
@@ -261,8 +334,11 @@ class Studio final : public QWidget {
         return c;
     }
     void changeMode(QString mode) {
+        profiles->setCurrentIndex(0);
         opt["op"] = "encode";
         opt["mode"] = mode;
+        opt["rawNv"] = false;
+        opt["nvRate"] = 0;
         if (mode == "bili" || mode == "nvBili")
             opt["size"] = "1080";
         if (mode == "uhd" || mode == "nvFast") {
@@ -285,7 +361,15 @@ class Studio final : public QWidget {
         auto h = row();
         h->addWidget(label("编码引擎", "h2"));
         h->addStretch();
-        h->addWidget(label(gpu ? "NVIDIA  ·  H.264" : hevc ? "CPU  ·  HEVC" : "CPU  ·  H.264", "badge"));
+        auto quick = [&](QString name, QString glyph, Action action) {
+            auto btn = button(name, glyph, name == "保存预设" ? "soft" : "flat", action);
+            btn->setStyleSheet("padding:0 6px;min-height:29px;");
+            h->addWidget(btn);
+        };
+        quick("保存预设", "save", [this] { saveProfile(); });
+        quick("导入", "file-input", [this] { exchange(true); });
+        quick("导出", "folder-output", [this] { exchange(false); });
+        quick("分享", "copy", [this] { exchange(false, true); });
         l->addLayout(h);
         auto cpu = button("  x264  /  CPU", "cpu", "frame",
                           [this] { changeMode(value("mode") == "nvBili" ? "bili" : "crf"); });
@@ -306,7 +390,16 @@ class Studio final : public QWidget {
                 : Options{{"crf", "原版默认  ·  CRF 恒定质量"},     {"abr", "目标码率  ·  两遍压制"},
                           {"bili", "B 站大会员  ·  1080p / 6,000"}, {"uhd", "4K 高画质  ·  CRF 18"},
                           {"custom", "自定义  ·  小丸参数包"},      {"x265", "x265  ·  HEVC / CRF"}};
-        auto presets = field("压制预设", choice("mode", modes, true));
+        auto picker = choice("mode", modes, true);
+        picker->setObjectName("compressionPresets");
+        auto bank = Presets::read();
+        if (!bank.isEmpty())
+            picker->insertSeparator(picker->count());
+        for (auto name : bank.keys())
+            picker->addItem("我的  ·  " + name, "profile:" + name);
+        if (profiles->currentIndex() > 0 && bank.contains(profiles->currentText()))
+            picker->setCurrentIndex(picker->findData("profile:" + profiles->currentText()));
+        auto presets = field("压制预设", picker);
         if (gpu) {
             auto dec = choice("nvDecode", {{"auto", "自动选择"}, {"hw", "NVDEC 硬解"}, {"sw", "软件解码"}});
             dec->setEnabled(value("avs") == "off" && value("source") != "pipe" && !isScript(selected()));
@@ -321,7 +414,7 @@ class Studio final : public QWidget {
                     .replace("bit", " bit")
                     .replace("-", "  /  ");
                 if (file == "x264_64-8bit.exe")
-                    name += "  ·  推荐";
+                    name = "64 / 8bit 推荐";
                 if (file.startsWith("x265-"))
                     name = "32  /  8 bit";
                 binaries.append(
@@ -442,7 +535,6 @@ class Studio final : public QWidget {
             connect(c, &QComboBox::activated, this, [this](int n) { opt["parallel"] = n; });
             controls->addWidget(label("CPU 并行", "label"));
             controls->addWidget(c, 1);
-            controls->addWidget(button(" 分离窗口", "external-link", "", [this] { detach(); }));
             auto model = processor.model.section(" Processor", 0, 0).section(" CPU", 0, 0);
             auto modelLabel = label(fontMetrics().elidedText(model, Qt::ElideRight, 235) + "   ·   " +
                                         num(processor.cores) + " 核 / " + num(processor.logical) + " 线程",
@@ -516,6 +608,7 @@ class Studio final : public QWidget {
                             if (on)
                                 list << name;
                             opt["also"] = QJsonArray::fromVariantList(list);
+                            updateName();
                         });
                         l->addWidget(c);
                     }
@@ -541,6 +634,8 @@ class Studio final : public QWidget {
         profiles->addItems(Presets::read().keys());
         if (!name.isEmpty())
             profiles->setCurrentText(name);
+        if (scroll && current == 0)
+            redraw();
     }
     void loadProfile(QString name) {
         auto bank = Presets::read();
@@ -552,7 +647,7 @@ class Studio final : public QWidget {
             return;
         }
         auto cfg = defaults();
-        for (auto key : {"out", "name", "parallel", "external", "sub"})
+        for (auto key : {"out", "name", "parallel", "external", "sub", "naming"})
             cfg[key] = opt[key];
         for (auto it = fields.begin(); it != fields.end(); ++it)
             cfg[it.key()] = it.value();
@@ -681,6 +776,8 @@ class Studio final : public QWidget {
         return found;
     }
     void resolveInput(Json &settings, const QString &file) {
+        if (!settings.contains("naming"))
+            settings["naming"] = "classic";
         auto r = inspector.reports.value(file);
         int depth = sourceDepth(r);
         settings["peakFps"] = readFps(r, "FrameRate_Maximum");
@@ -704,6 +801,10 @@ class Studio final : public QWidget {
                     a.append(i);
             settings["also"] = a;
         }
+        auto also = settings["also"].toArray();
+        while (also.contains(settings["cpu"]))
+            also.removeAt(also.toVariantList().indexOf(settings["cpu"].toVariant()));
+        settings["also"] = also;
     }
     void checkUpdate(bool manual) {
         if (updating)
@@ -729,6 +830,21 @@ class Studio final : public QWidget {
         task->start(QCoreApplication::applicationFilePath(), {"--update-ffmpeg"});
     }
     void settingsPage(QVBoxLayout *l) {
+        auto styleRow = row();
+        l->addLayout(styleRow);
+        styleRow->addWidget(label("外观", "h2"));
+        styleRow->addStretch();
+        auto themes = new QComboBox;
+        themes->addItems({"浅色", "深色", "跟随系统"});
+        themes->setProperty("appearance", true);
+        themes->setMinimumWidth(175);
+        themes->setCurrentIndex(appearance);
+        styleRow->addWidget(themes);
+        connect(themes, &QComboBox::activated, this, [](int i) {
+            QSettings().setValue("appearance", i);
+            paintTheme(i);
+        });
+        l->addWidget(rule());
         l->addWidget(label("编码器与兼容性", "h2"));
         auto legacy = new QCheckBox("兼容模式（32 位编码器）");
         legacy->setChecked(compat);
@@ -771,13 +887,6 @@ class Studio final : public QWidget {
         connect(classic, &QCheckBox::clicked, this, [](bool v) { QSettings().setValue("classic", v); });
         l->addWidget(pairOf(field("AVS 兼容环境", avsEnv), field("原版桥接", classic)));
         l->addWidget(rule());
-        l->addWidget(label("预设与默认参数", "h2"));
-        auto presets = row();
-        l->addLayout(presets);
-        presets->addWidget(button("保存当前", "save", "soft", [this] { saveProfile(); }));
-        presets->addWidget(button("导入", "file-input", "", [this] { exchange(true); }));
-        presets->addWidget(button("导出", "folder-output", "", [this] { exchange(false); }));
-        presets->addWidget(button("分享", "copy", "", [this] { exchange(false, true); }));
         l->addWidget(button("恢复小丸默认压制参数", "rotate-ccw", "flat", [this] { reset->click(); }), 0,
                      Qt::AlignLeft);
         l->addWidget(rule());
@@ -1134,6 +1243,7 @@ class Studio final : public QWidget {
         out->setText(value("out"));
         baseName->setText(value("name"));
         format->setCurrentIndex(format->findData(value("container")));
+        naming->setCurrentIndex(qMax(0, naming->findData(value("naming", "classic"))));
         resolveInput(opt, selected());
         if (value("op") != "encode" && current < 5)
             current = 4;
@@ -1267,6 +1377,8 @@ class Studio final : public QWidget {
     void addMedia(Args files) {
         if (busy || files.isEmpty())
             return;
+        if (management && management->isVisible())
+            manageTasks(false);
         Args inputs;
         for (auto s : files) {
             if (Args{"ass", "ssa", "srt"}.contains(suffix(s))) {
@@ -1404,7 +1516,8 @@ class Studio final : public QWidget {
         resolveInput(opt, single);
         if (current == 0)
             redraw();
-        auto thumb = label("正在分析素材…", "muted");
+        auto thumb = new Preview;
+        thumb->setText("正在分析素材…");
         thumb->setAlignment(Qt::AlignCenter);
         thumb->setMinimumHeight(90);
         thumb->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
@@ -1469,11 +1582,10 @@ class Studio final : public QWidget {
                 if (token != generation)
                     return;
                 QPixmap px;
-                if (px.loadFromData(pic->readAllStandardOutput()))
-                    thumb->setPixmap(px.scaled(thumb->size() * devicePixelRatioF(), Qt::KeepAspectRatio,
-                                               Qt::SmoothTransformation)
-                                         .scaled(thumb->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
-                else
+                if (px.loadFromData(pic->readAllStandardOutput())) {
+                    thumb->clear();
+                    thumb->setFrame(px);
+                } else
                     thumb->setText("无预览画面");
             });
             pic->start(ff(),
@@ -1486,6 +1598,7 @@ class Studio final : public QWidget {
     void updateFooter() {
         if (busy)
             return;
+        updateName();
         if (queue)
             storeRow(list->currentItem());
         bool encode = value("op") == "encode";
@@ -1537,21 +1650,273 @@ class Studio final : public QWidget {
     void lock(bool flag) {
         busy = flag;
         profiles->setEnabled(!flag);
+        managerButton->setEnabled(!flag);
         body->setEnabled(!flag);
         one->setEnabled(!flag);
         many->setEnabled(!flag);
         start->setVisible(!flag);
         stop->setVisible(flag);
-        hold->setVisible(flag && queue);
-        hold->setText("本项后暂停");
-        hold->setEnabled(true);
         stop->setEnabled(true);
         if (!flag)
             updateFooter();
     }
+    bool decideOutputs(const Args &files, const QJsonArray &snapshots) {
+        control.outputs.clear();
+        QSet<QString> protectedPaths, allocated;
+        auto key = [](const QString &s) {
+            QFileInfo f(s);
+            auto path = f.canonicalFilePath();
+            if (path.isEmpty()) {
+                auto parent = f.dir().canonicalPath();
+                path = parent.isEmpty() ? f.absoluteFilePath() : parent + "/" + f.fileName();
+            }
+            return QDir::cleanPath(path).toCaseFolded();
+        };
+        for (auto t : TaskRun::all)
+            if (!t->finished) {
+                for (const auto &dest : t->ctl.outputs)
+                    allocated.insert(key(dest.path));
+                for (auto f : t->files)
+                    protectedPaths.insert(key(f));
+            }
+        for (int i = 0; i < files.size(); ++i) {
+            protectedPaths.insert(key(files[i]));
+            auto cfg = snapshots[i].toObject();
+            for (auto k : {"external", "poster", "sub"})
+                if (!cfg[k].toString().isEmpty())
+                    protectedPaths.insert(key(cfg[k].toString()));
+        }
+        try {
+            for (int i = 0; i < files.size(); ++i)
+                for (const auto &job : expand(files[i], snapshots[i].toObject())) {
+                    OutputDecision decision{namedOutput(job), {}};
+                    auto &path = decision.path;
+                    const QFileInfo original(path);
+                    const auto k = key(path);
+                    bool same = protectedPaths.contains(k), taken = allocated.contains(k);
+                    const auto stamp = outputVersion(path);
+                    if (!taken && (same || original.exists())) {
+                        QMessageBox box(this);
+                        box.setWindowTitle("文件已存在");
+                        box.setTextFormat(Qt::PlainText);
+                        box.setIcon(QMessageBox::Warning);
+                        bool safe = !same && !stamp.isEmpty();
+                        box.setText(same   ? "输出与输入素材重名，是否另存一份？"
+                                    : safe ? "文件已存在，是否覆盖？"
+                                           : "该目标无法安全覆盖，是否另存一份？");
+                        box.setInformativeText(native(path) + (safe ? "\n新成品校验成功后才会替换旧文件。"
+                                                                    : "\n原文件将保持不变。"));
+                        auto keep = box.addButton("保留两份", QMessageBox::AcceptRole);
+                        auto cancel = box.addButton("取消", QMessageBox::RejectRole);
+                        auto replace = safe ? box.addButton("覆盖", QMessageBox::DestructiveRole) : nullptr;
+                        box.setDefaultButton(keep);
+                        box.setEscapeButton(cancel);
+                        box.exec();
+                        if (replace && box.clickedButton() == replace)
+                            decision.approvedVersion = stamp;
+                        else if (box.clickedButton() == keep)
+                            taken = true;
+                        else
+                            return false;
+                    }
+                    if (taken) {
+                        for (int n = 2;; ++n) {
+                            if (n > 10000)
+                                throw QString("同名文件过多，请修改输出名称。");
+                            path = original.absolutePath() + "/" + original.completeBaseName() + " (" + num(n) +
+                                   ")." + original.suffix();
+                            if (!QFileInfo::exists(path) && !allocated.contains(key(path)) &&
+                                !protectedPaths.contains(key(path)))
+                                break;
+                        }
+                    }
+                    allocated.insert(key(path));
+                    control.outputs.insert({job.input, job.encoder}, decision);
+                }
+        } catch (const QString &error) {
+            message(error);
+            return false;
+        }
+        return true;
+    }
+    void updateName() {
+        if (!baseName)
+            return;
+        auto file = selected();
+        try {
+            auto sample = file.isEmpty() ? QString("源文件名.mp4") : file;
+            auto jobs = expand(sample, opt);
+            if (jobs.isEmpty())
+                return;
+            auto path = namedOutput(jobs.first());
+            baseName->setPlaceholderText(QFileInfo(path).fileName());
+            baseName->setToolTip(file.isEmpty() ? QFileInfo(path).fileName() : native(path));
+        } catch (const QString &err) {
+            baseName->setToolTip(err);
+        }
+    }
+    QFrame *management = nullptr;
+    QVBoxLayout *cards = nullptr;
+    QPushButton *managerButton = nullptr;
+    QLabel *managerSummary = nullptr, *noTasks = nullptr;
+    QMap<TaskRun *, QWidget *> entries;
+    void manageTasks(bool show = true) {
+        management->setVisible(show);
+        body->setVisible(!show);
+        footerPanel->setVisible(!show);
+        one->setChecked(!show && !queue);
+        many->setChecked(!show && queue);
+        managerButton->setChecked(show);
+        if (show) {
+            if (isMinimized())
+                showNormal();
+            raise();
+            activateWindow();
+        }
+    }
+    void returnToQueue(TaskRun *run) {
+        if (busy || !run->finished)
+            return;
+        if (run->floating)
+            run->floating->close();
+        manageTasks(false);
+        if (!queue) {
+            singleOptions = opt;
+            commonOptions = opt;
+            queue = true;
+            one->setChecked(false);
+            many->setChecked(true);
+        }
+        int first = -1, count = 0;
+        for (int i = 0; i < run->files.size(); ++i)
+            if (run->incomplete(i)) {
+                auto f = run->files[i];
+                bool duplicate = false;
+                for (int k = 0; k < list->count(); ++k)
+                    duplicate |= QFileInfo(list->item(k)->data(Qt::UserRole).toString()) == QFileInfo(f);
+                if (duplicate)
+                    continue;
+                auto settings = rowOptions(run->cfg, i);
+                QVariantMap completed = run->successes.value(i);
+                for (auto enc : settings["doneVariants"].toArray())
+                    if (!completed.contains(enc.toString()))
+                        completed[enc.toString()] = run->earlier.value(i).value(enc.toString());
+                settings.remove("doneVariants");
+                append(f);
+                auto item = list->item(list->count() - 1);
+                auto old = opt;
+                opt = settings;
+                storeRow(item);
+                opt = old;
+                item->setData(Qt::UserRole + 3, completed);
+                if (first < 0)
+                    first = list->count() - 1;
+                ++count;
+            }
+        if (first >= 0) {
+            list->setCurrentRow(first);
+            useRow(list->currentItem());
+        }
+        refreshMedia();
+        updateFooter();
+        status->setText(count ? "已退回 " + num(count) + " 项，可修改后重试" : "未完成项已在队列中");
+    }
+    void mount(TaskRun *run, bool separate) {
+        auto card = run->view(this, false, [this, run] { returnToQueue(run); }, [this] { manageTasks(); });
+        entries[run] = card;
+        cards->insertWidget(0, card);
+        noTasks->hide();
+        if (separate)
+            run->openProgress(this, [this] { manageTasks(); });
+        else
+            manageTasks();
+    }
+    void setupManagement(QVBoxLayout *root) {
+        management = panel();
+        root->addWidget(management, 1);
+        auto l = col(management, 20);
+        auto top = row();
+        l->addLayout(top);
+        top->addWidget(label("任务管理", "h2"));
+        top->addWidget(managerSummary = label("", "accent"));
+        top->addStretch();
+        top->addWidget(button("清理已完成", "trash-2", "flat", [this] {
+            for (auto t : entries.keys())
+                if (t->finished && !t->floating) {
+                    TaskRun::all.removeOne(t);
+                    delete entries.take(t);
+                    t->deleteLater();
+                }
+            noTasks->setVisible(entries.isEmpty());
+        }));
+        top->addWidget(button("添加新任务", "plus", "primary", [this] {
+            if (busy)
+                return;
+            manageTasks(false);
+            pick();
+        }));
+        auto area = new QScrollArea;
+        area->setWidgetResizable(true);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        l->addWidget(area, 1);
+        auto container = panel();
+        area->setWidget(container);
+        cards = col(container, 2);
+        noTasks = label("当前没有任务。可在单文件或队列中添加素材。", "tip");
+        cards->addWidget(noTasks);
+        cards->addStretch();
+        management->hide();
+        auto timer = new QTimer(this);
+        connect(timer, &QTimer::timeout, this, [this] {
+            int running = TaskRun::running(), active = TaskRun::active(), waiting = 0, paused = 0;
+            for (auto t : TaskRun::all)
+                if (!t->finished) {
+                    auto n = qMax(0, t->plan.count - t->good - t->bad - t->ctl.running.load());
+                    if (t->ctl.hold)
+                        paused += n + t->ctl.paused;
+                    else
+                        waiting += n;
+                }
+            managerSummary->setText("运行 " + num(running) + "    等待 " + num(waiting) + "    暂停 " +
+                                    num(paused));
+            managerButton->setText(active ? "任务管理  " + num(running) + "/" + num(running + waiting + paused)
+                                          : "任务管理");
+            managerButton->setToolTip(managerSummary->text());
+            if (!busy && !TaskRun::all.isEmpty()) {
+                auto t = TaskRun::all.first();
+                for (auto r : TaskRun::all)
+                    if (!r->finished) {
+                        t = r;
+                        break;
+                    }
+                if (!t->output.isEmpty())
+                    lastOutput = t->output;
+                if (active) {
+                    status->setText("运行 " + num(running) + " 项  ·  " +
+                                    fontMetrics().elidedText(t->summary(), Qt::ElideRight, 219));
+                    phase->clear();
+                    progress->setValue(t->percent);
+                    showingRun = true;
+                } else if (showingRun) {
+                    status->setText(t->summary());
+                    progress->setValue(t->percent);
+                    showingRun = false;
+                }
+            }
+        });
+        timer->start(240);
+    }
+    bool showingRun = false;
     void execute() {
         if (busy)
             return;
+        if (qApp->activeModalWidget()) {
+            QTimer::singleShot(200, this, [this] {
+                if (!busy)
+                    execute();
+            });
+            return;
+        }
         Args files;
         if (queue) {
             storeRow(list->currentItem());
@@ -1583,6 +1948,14 @@ class Studio final : public QWidget {
                 ++waiting;
             Json cfg = queue ? list->item(i)->data(SettingsRole).toJsonObject() : opt;
             resolveInput(cfg, file);
+            if (queue && !cfg["also"].toArray().isEmpty()) {
+                const auto previous = list->item(i)->data(Qt::UserRole + 3).toMap();
+                QJsonArray completed;
+                for (auto entry = previous.cbegin(); entry != previous.cend(); ++entry)
+                    if (QFileInfo::exists(entry.value().toString()))
+                        completed.append(entry.key());
+                cfg["doneVariants"] = completed;
+            }
             if (cfg["op"] == "encode") {
                 if (syncRisk(inspector.reports.value(file)) && !cfg["preCfr"].toBool())
                     ++risk;
@@ -1592,7 +1965,13 @@ class Studio final : public QWidget {
             snapshots.append(cfg);
         }
         if (waiting) {
-            status->setText("另有 " + num(waiting) + " 个素材正在检查，请稍后开始");
+            pendingChecks.clear();
+            for (const auto &f : files)
+                if (!inspector.reports.contains(f))
+                    pendingChecks.insert(f);
+            lock(true);
+
+            status->setText("正在检查素材，剩余 " + num(waiting) + " 项");
             return;
         }
         bool realtime = false;
@@ -1628,131 +2007,45 @@ class Studio final : public QWidget {
                 snapshots[i] = x;
             }
         }
-        if (queue)
-            for (int i = 0; i < list->count(); ++i)
-                list->item(i)->setText("等待   " + QFileInfo(files[i]).fileName());
-        save();
-        lock(true);
-        control.stop = false;
-        control.hold = false;
-        logText.clear();
-        QDir().mkpath(home() + "/log");
-        logPath = home() + "/log/" + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + "-" +
-                  QUuid::createUuid().toString(QUuid::Id128).left(6) + ".txt";
-        Json cfg = opt;
-        auto log = logPath;
-        cfg["items"] = snapshots;
-        auto worker = QThread::create([this, files, cfg, log] {
-            auto ui = [this](auto fn) { QMetaObject::invokeMethod(this, fn, Qt::QueuedConnection); };
-            int good = 0, bad = 0, total = 0, ways = 0;
-            QMutex mutex;
-            QSet<int> failed;
-            QHash<int, int> remaining;
-            for (int i = 0; i < files.size(); ++i)
-                remaining[i] = int(expand(files[i], rowOptions(cfg, i)).size());
-            Dispatch hooks;
-            hooks.begin = [&](int n, int count) {
-                total = count;
-                ways = n;
-            };
-            hooks.progress = [&](int i, QString stage, int percent, QString detail) {
-                QMutexLocker lock(&mutex);
-                int done = good + bad, parallel = ways, all = total;
-                auto name = QFileInfo(files[i]).fileName();
-                ui([=, this] {
-                    auto state = stage + "  " + num(percent) + "%";
-                    status->setText(num(parallel) + " 路   ·   " + num(done) + " / " + num(all) + "    " +
-                                    state);
-                    phase->setText(fontMetrics().elidedText(name, Qt::ElideMiddle, 230));
-                    if (queue)
-                        list->item(i)->setText(state + "    " + name);
-                    progress->setValue((done * 100 + percent) / qMax(1, all));
-                });
-            };
-            hooks.end = [&](int i, bool ok, QString result) {
-                QMutexLocker lock(&mutex);
-                if (ok)
-                    ++good;
-                else if (!control.stop) {
-                    ++bad;
-                    failed.insert(i);
+        for (int i = 0; i < files.size(); ++i)
+            for (auto j : expand(files[i], snapshots[i].toObject()))
+                if (TaskRun::inUse(j)) {
+                    message("该任务已提交，请在任务管理中查看。\n" + native(files[i]));
+                    return;
                 }
-                bool final = --remaining[i] == 0, error = failed.contains(i);
-                auto name = QFileInfo(files[i]).fileName();
-                ui([=, this] {
-                    if (ok)
-                        lastOutput = result;
-                    else if (!control.stop)
-                        logText += name + "    " + friendlyError(result) + "\n";
-                    if (queue && final) {
-                        auto item = list->item(i);
-                        item->setText((control.stop ? QString("已取消   ")
-                                       : error      ? QString("失败   ")
-                                                    : QString("完成   ")) +
-                                      name);
-                        item->setData(Qt::UserRole + 1, !control.stop && !error);
-                    }
-                });
-            };
-            schedule(files, cfg, control, log, hooks);
-            ui([=, this] {
-                if (queue && control.stop)
-                    for (int k = 0; k < list->count(); ++k) {
-                        auto item = list->item(k);
-                        if (!item->data(Qt::UserRole + 1).toBool())
-                            item->setText("待重试   " +
-                                          QFileInfo(item->data(Qt::UserRole).toString()).fileName());
-                    }
-                lock(false);
-                progress->setValue(control.stop ? 0 : 100);
-                status->setText(control.stop ? "已取消，未完成任务可重试"
-                                             : QString("完成 %1 项   ·   失败 %2 项").arg(good).arg(bad));
-                phase->setText(bad ? "请检查输入与设置" : good ? "点击输出文件夹查看成品" : "");
-                if (bad && !control.stop)
-                    message(logText.left(800) + "\n失败项已退回，请调整设置后重试。");
-            });
-        });
-        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
-        worker->start();
-    }
-    QString friendlyError(QString e) {
-        auto has = [&](QString s) { return e.contains(s, Qt::CaseInsensitive); };
-        if (has("timeout") || has("超时"))
-            return "任务超时，已停止相关进程。请检查源文件、帧服务器或磁盘。";
-        if (has("unknown option") || has("invalid argument") || has("unrecognized"))
-            return "参数不兼容，请检查所选编码器与附加参数。";
-        if (has("avisynth") || has("avisource"))
-            return "AVS 读取失败，请检查帧服务器、脚本、插件位数和文件路径。";
-        if (has("nvenc") || has("cuda"))
-            return "显卡编码失败，请检查驱动、硬件能力和 NVEncC 参数。";
-        if (has("space"))
-            return "请检查磁盘空间。";
-        return e.section('\n', 0, 0).left(175);
-    }
-    void detach() {
-        auto w = new Studio;
-        w->setAttribute(Qt::WA_DeleteOnClose);
-        w->detached = true;
-        w->setWindowTitle("Giftia 工具箱  ·  独立 CPU 窗口");
-        w->opt = opt;
-        w->format->setCurrentIndex(format->currentIndex());
-        w->out->setText(value("out"));
-        w->baseName->setText(value("name"));
-        w->setQueue(false);
-        w->single = selected();
-        w->refreshMedia();
-        w->showPage(0);
-        w->move(pos() + QPoint(30, 30));
-        w->show();
-        if (queue && list->currentRow() >= 0) {
-            delete list->takeItem(list->currentRow());
-            refreshMedia();
-            updateFooter();
-        } else if (!queue) {
-            single.clear();
+        if (!decideOutputs(files, snapshots))
+            return;
+        auto plan = estimate(files, snapshots, inspector, opt["parallel"].toInt());
+        bool separate = false;
+        QString name = QFileInfo(files.first()).fileName();
+        if (files.size() > 1)
+            name += " 等 " + num(files.size()) + " 个文件";
+        if (!confirmLaunch(this, plan, name, separate, [this] { manageTasks(); }))
+            return;
+        for (int i = 0; i < files.size(); ++i)
+            for (auto j : expand(files[i], snapshots[i].toObject()))
+                if (TaskRun::inUse(j)) {
+                    message("该任务已在其他窗口启动，已取消重复提交。");
+                    return;
+                }
+        save();
+        Json cfg{{"parallel", plan.lanes}, {"items", snapshots}};
+        auto run = new TaskRun(files, cfg, plan);
+        run->ctl.outputs = std::move(control.outputs);
+        if (queue) {
+            for (int i = 0; i < list->count(); ++i)
+                run->earlier[i] = list->item(i)->data(Qt::UserRole + 3).toMap();
+            QSignalBlocker block(list);
+            list->clear();
+            commonOptions = opt;
+            commonOptions.remove("name");
+            opt = commonOptions;
+            baseName->clear();
             refreshMedia();
             updateFooter();
         }
+        mount(run, separate);
+        run->run();
     }
     void about() {
         QMessageBox box(this);
@@ -1768,7 +2061,7 @@ class Studio final : public QWidget {
   public:
     Studio() {
         QFile f(settingsPath());
-        if (f.open(QFile::ReadOnly)) {
+        if (qApp->applicationName() != "GiftiaSmoke" && f.open(QFile::ReadOnly)) {
             auto stored = QJsonDocument::fromJson(f.readAll()).object();
             for (auto it = stored.begin(); it != stored.end(); ++it)
                 opt[it.key()] = it.value();
@@ -1777,10 +2070,10 @@ class Studio final : public QWidget {
         setWindowTitle("Giftia 工具箱");
         setWindowIcon(QIcon(picture("logo", {64, 64})));
         setAcceptDrops(true);
-        setMinimumSize(970, 660);
-        resize(1160, 810);
+        setMinimumSize(900, 415);
+        resize(QSize(1160, 824).boundedTo(screen()->availableGeometry().size() - QSize(32, 60)));
         auto root = col(this, 0, 0);
-        auto bar = panel("bar");
+        auto bar = headerPanel = panel("bar");
         bar->setFixedHeight(78);
         root->addWidget(bar);
         auto top = row(bar, 0, 9);
@@ -1794,21 +2087,35 @@ class Studio final : public QWidget {
         segment->setFixedHeight(45);
         auto modes = row(segment, 4, 3);
         top->addWidget(segment);
-        one = button("  单文件", "file-video", "seg", [this] { setQueue(false); });
-        many = button("  队列", "list-video", "seg", [this] { setQueue(true); });
+        one = button("  单文件", "file-video", "seg", [this] {
+            manageTasks(false);
+            if (queue)
+                setQueue(false);
+        });
+        many = button("  队列", "list-video", "seg", [this] {
+            manageTasks(false);
+            if (!queue)
+                setQueue(true);
+        });
         for (auto b : {one, many}) {
             b->setCheckable(true);
-            b->setFixedWidth(114);
+            b->setFixedWidth(98);
             modes->addWidget(b);
         }
+        managerButton = button("任务管理", "layers", "seg", [this] { manageTasks(true); });
+        managerButton->setCheckable(true);
+        managerButton->setFixedWidth(148);
+        modes->addWidget(managerButton);
         top->addStretch();
         profiles = new QComboBox;
         profiles->setView(new QListView);
         profiles->setFixedWidth(140);
         reloadProfiles();
         connect(profiles, &QComboBox::activated, this, [this](int i) {
-            if (i > 0)
+            if (i > 0) {
+                manageTasks(false);
                 loadProfile(profiles->currentText());
+            }
         });
         top->addWidget(profiles);
         auto saveBtn = button("", "save", "flat", [this] {
@@ -1825,9 +2132,14 @@ class Studio final : public QWidget {
         auto mid = row(body, 20, 18);
         left = panel("card");
         right = panel("card");
-        mid->addWidget(left, 47);
+        auto sourceScroll = new QScrollArea;
+        sourceScroll->setWidgetResizable(true);
+        sourceScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        sourceScroll->setWidget(left);
+        mid->addWidget(sourceScroll, 47);
         mid->addWidget(right, 53);
         auto a = col(left, 21, 14);
+        a->setSizeConstraint(QLayout::SetMinimumSize);
         auto title = row();
         a->addLayout(title);
         mediaTitle = label("输入素材", "h2");
@@ -1848,6 +2160,13 @@ class Studio final : public QWidget {
         a->addLayout(output);
         output->addWidget(label("输出设置", "h2"));
         output->addStretch();
+        naming = choice(
+            "naming",
+            {{"classic", "小丸后缀"}, {"elegant", "雅致后缀"}, {"detail", "详细后缀"}, {"plain", "无后缀"}});
+        naming->setMinimumWidth(116);
+        naming->setToolTip("小丸  ·  片名_x264.mp4\n雅致  ·  片名 [x264].mp4\n详细  ·  "
+                           "片名_x264_Bili_6000.mp4\n多编码器自动标注版本，输入素材受保护。");
+        output->addWidget(naming);
         output->addWidget(button(" 打开目录", "folder-open", "flat", [this] {
             auto dir = value("out");
             if (dir.isEmpty())
@@ -1858,9 +2177,10 @@ class Studio final : public QWidget {
                 message("输出目录尚未创建。");
         }));
         a->addWidget(field("保存位置", browse("out", "与源文件相同的目录")));
-        a->addWidget(pairOf(field("文件名  ·  自动添加后缀", baseName = line("name", "沿用源文件名")),
+        a->addWidget(pairOf(field("文件名  ·  留空使用预览名称", baseName = line("name", "沿用源文件名")),
                             field("封装格式", format = choice("container", {{"mp4", "MP4"}, {"mkv", "MKV"}})),
                             2, 1));
+        connect(baseName, &QLineEdit::textEdited, this, [this] { updateName(); });
         auto b = col(right, 0, 0);
         b->setContentsMargins(1, 5, 1, 13);
         tabs = panel("tabs");
@@ -1876,6 +2196,7 @@ class Studio final : public QWidget {
             tab->setCheckable(true);
             nav << tab;
             if (i == 5) {
+                tab->setProperty("glyph", QVariant());
                 tab->setIcon(QIcon());
                 tab->setMinimumWidth(91);
             }
@@ -1887,6 +2208,9 @@ class Studio final : public QWidget {
             if (r == QMessageBox::Yes) {
                 auto fmt = value("container");
                 opt = defaults();
+                profiles->setCurrentIndex(0);
+                opt["naming"] = naming->currentData().toString();
+                resolveInput(opt, selected());
                 opt["container"] = fmt;
                 out->clear();
                 baseName->clear();
@@ -1901,7 +2225,8 @@ class Studio final : public QWidget {
         scroll->setWidgetResizable(true);
         scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         b->addWidget(scroll, 1);
-        auto footer = panel("bottom");
+        setupManagement(root);
+        auto footer = footerPanel = panel("bottom");
         footer->setFixedHeight(82);
         root->addWidget(footer);
         auto bottom = row(footer, 0, 14);
@@ -1922,19 +2247,12 @@ class Studio final : public QWidget {
         summary = label("", "muted");
         bottom->addWidget(summary);
         bottom->addWidget(button(" 命令预览", "terminal", "", [this] { preview(); }));
-        hold = button("本项后暂停", "pause", "", [this] {
-            control.hold = !control.hold;
-            hold->setText(control.hold ? "继续队列" : "本项后暂停");
+        stop = button(" 取消启动", "square", "", [this] {
+            pendingChecks.clear();
+            lock(false);
+            status->setText("已取消启动，未写入成品");
         });
-        stop = button(" 停止", "square", "", [this] {
-            control.stop = true;
-            control.hold = false;
-            stop->setEnabled(false);
-            status->setText("正在停止…");
-        });
-        bottom->addWidget(hold);
         bottom->addWidget(stop);
-        hold->hide();
         stop->hide();
         start = button("  开始压制", "play", "primary", [this] { execute(); });
         start->setMinimumWidth(153);
@@ -1946,6 +2264,14 @@ class Studio final : public QWidget {
             useRow(next);
         });
         inspector.ready = [this](QString f) {
+            if (pendingChecks.remove(f)) {
+                status->setText("正在检查素材，剩余 " + num(pendingChecks.size()) + " 项");
+                if (pendingChecks.isEmpty()) {
+                    lock(false);
+                    execute();
+                }
+                return;
+            }
             if (!queue && single == f && mediaHint)
                 mediaHint->setText(mediaSummary(f));
             if (f == selected() && !busy) {
@@ -1973,12 +2299,43 @@ class Studio final : public QWidget {
         if (autoUpdate && QCoreApplication::applicationName() == "GiftiaToolbox" &&
             !QCoreApplication::arguments().contains("--snapshot"))
             QTimer::singleShot(2500, this, [this] {
-                if (detached || !autoUpdate)
+                if (!autoUpdate)
                     return;
                 auto last = QSettings().value("ffChecked").toDateTime();
                 if (!last.isValid() || last.daysTo(QDateTime::currentDateTime()) >= 7)
                     checkUpdate(false);
             });
+    }
+    ~Studio() override {
+        ++generation;
+        inspector.ready = {};
+        for (auto p : findChildren<QProcess *>(QString(), Qt::FindDirectChildrenOnly)) {
+            p->disconnect(this);
+            if (p->state() != QProcess::NotRunning) {
+                p->kill();
+                p->waitForFinished(2000);
+            }
+        }
+    }
+    void resizeEvent(QResizeEvent *evt) override {
+        QWidget::resizeEvent(evt);
+        if (!headerPanel || !footerPanel)
+            return;
+        const bool compact = height() < 670;
+        headerPanel->setFixedHeight(compact ? 58 : 78);
+        footerPanel->setFixedHeight(compact ? 60 : 82);
+        body->layout()->setContentsMargins(compact ? 10 : 20, compact ? 10 : 20, compact ? 10 : 20,
+                                           compact ? 10 : 20);
+    }
+    void showEvent(QShowEvent *evt) override {
+        QWidget::showEvent(evt);
+        if (auto handle = windowHandle(); handle && !handle->property("screenBound").toBool()) {
+            handle->setProperty("screenBound", true);
+            connect(handle, &QWindow::screenChanged, this, [this](QScreen *screen) {
+                if (screen && !isMaximized())
+                    resize(size().boundedTo(screen->availableGeometry().size() - QSize(24, 50)));
+            });
+        }
     }
     void dragEnterEvent(QDragEnterEvent *e) override {
         if (!busy && e->mimeData()->hasUrls())
@@ -1993,7 +2350,11 @@ class Studio final : public QWidget {
         e->acceptProposedAction();
     }
     void closeEvent(QCloseEvent *e) override {
-        if (busy) {
+        if (!TaskRun::active())
+            for (auto t : TaskRun::all)
+                if (t->floating)
+                    t->floating->close();
+        if (busy || (TaskRun::active())) {
             e->ignore();
             message("任务仍在运行，请先停止或等待完成。");
             return;
@@ -2002,6 +2363,21 @@ class Studio final : public QWidget {
         e->accept();
     }
     void load(Args a) { addMedia(a); }
+    void receive(Args a) {
+        if (busy || qApp->activeModalWidget()) {
+            QTimer::singleShot(250, this, [this, a] { receive(a); });
+            return;
+        }
+        if (isMinimized())
+            showNormal();
+        raise();
+        activateWindow();
+        if (!a.isEmpty()) {
+            if (!queue && !single.isEmpty())
+                setQueue(true);
+            addMedia(a);
+        }
+    }
     void snapshot(QString dir) {
         QDir().mkpath(dir);
         auto capture = [&](QString name) {
@@ -2027,12 +2403,83 @@ class Studio final : public QWidget {
 };
 } // namespace
 int showStudio(QApplication &app) {
-    app.setStyleSheet(QString::fromUtf8(asset("light.qss")).replace("@ASSET", home() + "/assets"));
+    auto theme = QSettings().value("appearance", 2).toInt();
+    if (app.arguments().contains("--snapshot") && qEnvironmentVariableIsSet("GIFTIA_TEST_THEME"))
+        theme = qEnvironmentVariableIntValue("GIFTIA_TEST_THEME");
+    paintTheme(theme);
+    QObject::connect(app.styleHints(), &QStyleHints::colorSchemeChanged, &app, [](Qt::ColorScheme) {
+        if (appearance == 2)
+            paintTheme(2);
+    });
     auto *win = new Studio;
     win->setAttribute(Qt::WA_DeleteOnClose);
     auto &w = *win;
     auto a = app.arguments().mid(1);
     bool capture = a.value(0) == "--snapshot";
+    // Repeat launches in this installation join the existing GUI, so the
+    // load check also covers manually opened copies of the application.
+    auto channel =
+        "GiftiaToolbox-" +
+        QString::fromLatin1(QCryptographicHash::hash((home().toCaseFolded() + QDir::homePath()).toUtf8(),
+                                                     QCryptographicHash::Sha256)
+                                .toHex()
+                                .left(24));
+    QLockFile owner(QDir::tempPath() + "/" + channel + ".lock");
+    owner.setStaleLockTime(0);
+    QLocalServer server;
+    if (!capture) {
+        if (!owner.tryLock()) {
+            QLocalSocket peer;
+            for (int i = 0; i < 15; ++i) {
+                peer.abort();
+                peer.connectToServer(channel);
+                if (peer.waitForConnected(200))
+                    break;
+                QThread::msleep(80);
+            }
+            if (peer.state() != QLocalSocket::ConnectedState) {
+                QMessageBox::warning(nullptr, "Giftia 工具箱", "已有窗口正在启动或无响应，请稍后重试。");
+                return 1;
+            }
+            QJsonArray files;
+            for (auto f : a)
+                if (QFileInfo::exists(f))
+                    files.append(QFileInfo(f).absoluteFilePath());
+            peer.write(QJsonDocument(files).toJson(QJsonDocument::Compact) + "\n");
+            if (peer.bytesToWrite() && !peer.waitForBytesWritten(2000))
+                return 1;
+            peer.disconnectFromServer();
+            return 0;
+        }
+        server.setSocketOptions(QLocalServer::UserAccessOption);
+        if (!server.listen(channel)) {
+            QMessageBox::warning(nullptr, "Giftia 工具箱", "无法建立本地窗口连接，其他启动请求可能无法转发。");
+        }
+        QObject::connect(&server, &QLocalServer::newConnection, &w, [&] {
+            while (auto peer = server.nextPendingConnection()) {
+                QObject::connect(peer, &QLocalSocket::disconnected, peer, &QObject::deleteLater);
+                auto read = [peer, &w] {
+                    if (peer->bytesAvailable() > 1024 * 1024) {
+                        peer->abort();
+                        return;
+                    }
+                    if (!peer->canReadLine())
+                        return;
+                    auto doc = QJsonDocument::fromJson(peer->readLine());
+                    if (doc.isArray()) {
+                        Args incoming;
+                        for (auto f : doc.array())
+                            if (QFileInfo(f.toString()).isAbsolute())
+                                incoming << f.toString();
+                        w.receive(incoming);
+                    }
+                    peer->disconnectFromServer();
+                };
+                QObject::connect(peer, &QLocalSocket::readyRead, &w, read);
+                read();
+            }
+        });
+    }
     if (capture) {
         w.setAttribute(Qt::WA_DontShowOnScreen);
         a = a.mid(1);
@@ -2042,7 +2489,17 @@ int showStudio(QApplication &app) {
     w.show();
     if (capture)
         QTimer::singleShot(800, &w, [&] {
-            w.snapshot(home() + "/build/shots");
+            QString folder = home() + "/build/shots" + qEnvironmentVariable("GIFTIA_SHOT_SUFFIX");
+            w.snapshot(folder);
+            QFile info(folder + "/render.txt");
+            if (info.open(QFile::WriteOnly)) {
+                info.write(QString("DPR=%1 font=%2 CJK=%3 theme=%4")
+                               .arg(w.devicePixelRatioF())
+                               .arg(w.fontInfo().family(),
+                                    QRawFont::fromFont(w.font(), QFontDatabase::SimplifiedChinese).familyName())
+                               .arg(dark ? "dark" : "light")
+                               .toUtf8());
+            }
             app.quit();
         });
     return app.exec();

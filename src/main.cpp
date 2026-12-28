@@ -4,11 +4,16 @@
 #include <QtWidgets>
 int showStudio(QApplication &app);
 int main(int argc, char **argv) {
+    QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
     QApplication app(argc, argv);
     app.setOrganizationName("Giftia");
     app.setApplicationName("GiftiaToolbox");
     app.setStyle("Fusion");
-    QFont font("Microsoft YaHei UI");
+    QFont font;
+    font.setFamilies({"Source Han Sans CN", "思源黑体 CN", "Source Han Sans SC", "思源黑体", "Noto Sans SC",
+                      "Microsoft YaHei UI"});
+    font.setStyleStrategy(QFont::StyleStrategy(QFont::PreferAntialias | QFont::NoSubpixelAntialias));
+    font.setHintingPreference(QFont::PreferVerticalHinting);
     font.setPixelSize(14);
     app.setFont(font);
     auto args = app.arguments();
@@ -43,7 +48,7 @@ int main(int argc, char **argv) {
             report.write(("workers=" + num(n) + " jobs=" + num(jobs) + "\n").toUtf8());
         };
         hooks.progress = [](int, QString, int, QString) {};
-        hooks.end = [&](int, bool ok, QString detail) {
+        hooks.end = [&](int, QString, bool ok, QString detail) {
             QMutexLocker lock(&mutex);
             if (!ok)
                 result = 1;
