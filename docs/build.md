@@ -1,0 +1,65 @@
+# Windows x64 构建与运行
+
+## 构建
+
+使用带 C++ 桌面工作负载、CMake 与 Windows SDK 的 Visual Studio 2022，安装 Qt 6.8.3 MSVC 2022 x64 的 qtbase 与 qtsvg 组件。使用 PowerShell 7，在仓库根目录运行下列命令，Qt 路径请换成本机路径。
+
+```powershell
+./build.ps1 -Qt "C:\Qt\6.8.3\msvc2022_64" -Tests
+```
+
+默认 Qt 路径是仓库内的 `build/Qt`。构建工具将 `assets/logo.svg` 渲染成多分辨率 Gt 图标并嵌入 exe。构建脚本将 Qt 动态库和平台、图像插件复制到仓库内，保留 assets 目录即可运行 GUI。运行时需要可用的 Microsoft Visual C++ x64 运行库。
+
+## 运行目录
+
+推荐将本项目放在已有的小丸工具箱目录下，与原程序并存。根目录可使用以下结构。
+
+```text
+小丸工具箱/
+  xiaowan.exe.Config
+  app.config
+  preset.xml
+  tools/
+    x264_64-8bit.exe
+    x264_64-10bit.exe
+    x265_64-8bit[gcc].exe
+    neroAacEnc.exe
+    x64/MediaInfo.dll
+    ffmpeg.exe
+    avs4x26x.exe
+    AviSynth.dll
+    avs/plugins/...
+  GiftiaToolbox/
+    GiftiaToolbox.exe
+    assets/
+    ffmpeg.exe
+    ffprobe.exe
+    AviSynth.dll
+    ffms2.dll
+    NVEnc/NVEncC64.exe
+    encoders/Patman/x264.exe
+```
+
+- 父目录中的 `tools` 供原版编码器、MediaInfo、Nero AAC 与 32 位 AVS 使用。x264 / x265 按文件名枚举。保留原文件名，避免覆盖已有工具。配置和 preset.xml 只读。
+- [FFmpeg Windows 构建](https://ffmpeg.org/download.html) 使用 [Gyan 完整静态版](https://www.gyan.dev/ffmpeg/builds/)，把 bin 下的 ffmpeg.exe 和 ffprobe.exe 放在程序旁。可在设置中启用每周更新。更新器使用 Windows curl 和 Program Files 下的 7-Zip，校验发布方提供的 SHA-256、程序版本和编码能力，并用空白 AVS 试读。通过后将版本写入 runtime/active.txt，下次启动使用。恢复基线会切回程序旁的工具。旧版 32 位工具不参与更新。
+- [AviSynth+](https://github.com/AviSynth/AviSynthPlus/releases) 选 filesonly 的 x64 AviSynth.dll。[FFMS2](https://github.com/FFMS/ffms2/releases) 选 x64 ffms2.dll。开发环境使用 AviSynth+ 3.7.6 和 FFMS2 5.0。
+- [rigaya NVEncC](https://github.com/rigaya/NVEnc/releases) 下载 x64 压缩包，全部解到 NVEnc 目录。使用支持目标格式的 NVIDIA 显卡和驱动。已测试 9.45，选项会随已安装版本更新。
+- [Patman x264 改进版](https://github.com/Patman86/x264-Mod-by-Patman/releases/tag/0.165.3223%2B44) 使用 x64 GCC 16.1.0 构建，解到 encoders/Patman。一个程序同时支持 8-bit 和 10-bit。在测试机上同版本 Clang 构建直接输出 MP4 时异常退出，因此使用 GCC 构建。
+- PR 实时输入还需要 [DebugMode FrameServer](https://www.debugmode.com/frameserver.html)。安装后检查 Adobe 共用 MediaCore 目录下的 dfscPremiereOut.prm 和系统视频编解码器。实际版本兼容性需要用目标 PR 和时间线确认。
+
+## 自检
+
+完整测试依赖上述运行时，并且需要 Python 3。测试在 build 下生成合成媒体和临时报告。无需用户素材。
+
+```powershell
+./GiftiaSmoke.exe
+python tests/regression.py
+python tests/media.py
+python tests/integration.py --gpu
+```
+
+没有 NVIDIA 设备时，集成测试可去掉 `--gpu`。原生冒烟测试覆盖界面切换、队列单项与全局设置、超时、取消、预设交换和选项枚举。媒体测试检查 VFR、扫描方式、场序和 10-bit。集成测试用普通 RGB32 AVI 模拟帧服务器的输入格式，不替代 PR 实际时间线验收。
+
+## 本地数据
+
+GUI 参数保存到 preferences.json，用户预设保存在 presets.json。应用设置由 Qt QSettings 保存。应用只将日志写入本机 log 目录。测试、运行库、编码工具、媒体、配置和日志均不纳入 Git。

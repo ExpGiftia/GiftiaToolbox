@@ -1,0 +1,12 @@
+/*
+!/.gitignore
+!/CMakeLists.txt
+!/README.md
+!/build.ps1
+!/src/
+!/assets/
+!/docs/
+!/tests/
+**/__pycache__/
+*.log
+*.user
