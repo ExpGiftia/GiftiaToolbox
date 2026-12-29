@@ -1,12 +1,12 @@
 # Windows x64 独立版 · v0.1.0 功能核对
 
-检查对象是这次从干净 Windows 构建环境生成的发行目录。测试用它的临时副本，另加测试文件。测试素材为合成短片。测试从源码提交 [652512b](https://github.com/ExpGiftia/GiftiaToolbox/commit/652512b7fa9ab9e417fe757f777f0950871152d0) 构建。完整记录见 [GitHub Actions](https://github.com/ExpGiftia/GiftiaToolbox/actions/runs/52420108223)。
+检查对象是这次从干净 Windows 构建环境生成的发行目录。测试用它的临时副本，另加测试文件。测试素材为合成短片。早期检查从源码提交 [652512b](https://github.com/ExpGiftia/GiftiaToolbox/commit/652512b7fa9ab9e417fe757f777f0950871152d0) 构建。完整记录见 [GitHub Actions](https://github.com/ExpGiftia/GiftiaToolbox/actions/runs/52420108223)。
 
 ## 已通过的检查
 
 | 范围 | 证据及边界 |
 | --- | --- |
-| 独立运行 | 发行目录外没有小丸工具目录。测试将 PATH 限制为系统目录，验证压制与工具任务。默认参数、预设、DLL 和编码器均在程序目录内 |
+| 独立运行 | 发行目录外没有小丸工具目录。测试将 PATH 限制为系统目录，验证压制与工具任务。默认参数、预设、DLL 和 CPU 编码器均在程序目录内 |
 | 原生界面和任务 | [原生检查](../tests/smoke.cpp)共 93 项，覆盖主题切换、各标签页、单文件与队列切换、逐行设置、批量尺寸、应用到全部、预设过滤和 JSON 往返、启动确认、分离与收回窗口、超载提示、控制台、带时间戳的日志及错误弹窗 |
 | 冲突与恢复 | [队列回归](../tests/regression.py)覆盖去重、同名保留、失败清理、重试、无效输出目录、缺失文件、跨进程重复任务。原生用例另测已确认覆盖、确认后目标变化、取消、暂停恢复、超时及子进程回收 |
 | 编码器与投稿 | [集成检查](../tests/integration.py)包含 x264 多版本、两遍压制、x265、4K、转封装、WAV 和自定义参数。1080p 预设输入 30、60、120 fps，检查输出分别为 30、60、60 fps。6000 kbps 为目标码率，短片不用于评价实际平均码率或投稿结果 |
@@ -14,7 +14,7 @@
 | 字幕时序 | [字幕检查](../tests/xyfilter.py)用中文与空格路径的黑色视频检查 ASS，在第 1、13、27 帧检查字幕出现前、显示中和消失后的像素。覆盖稳定版 TextSub、开发版 TextSub、TextSubLibass、TextSubMod、FFmpeg/libass 及带 Return 的导入和粘贴脚本 |
 | 常用工具 | [独立版检查](../tests/portable.py)另测带语言后缀的同名 SRT、内置 x264 参数、提取视频、外挂音轨封装、AAC、MP3、关键帧剪切、GIF、截图、图片配音与黑屏配音，对成品执行解码检查 |
 | 模拟帧服务器 | 以中文文件名的 RGB32 + PCM AVI 验证 AVISource、Rec.709 标签、有限范围标签和音轨。实际帧服务另验 |
-| NVEncC 参数目录 | 读取随包 NVEncC 的 299 个选项并检查 VPP。命令预览验证了 4 个码率方案、缩放与 AVS 管道、硬解直转和原生参数。该项不需要调用显卡编码 |
+| NVEncC 参数目录 | 读取测试目录中的 NVEncC 的 299 个选项并检查 VPP。命令预览验证了 4 个码率方案、缩放与 AVS 管道、硬解直转和原生参数。该项不需要调用显卡编码 |
 
 ## 已实现但仍有验证边界
 

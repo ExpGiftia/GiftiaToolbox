@@ -13,7 +13,6 @@ packages = {
     "x264": ("https://github.com/Patman86/x264-Mod-by-Patman/releases/download/0.165.3223%2B44/x264-0.165.3223%2B44-518da5b-.Mod-by-Patman.-x64-gcc16.1.0.7z", "844fac678d2adebf7b37cedc7173f40f3cb90fc7ee55d0e1f36be82ee8486743"),
     "x265": ("https://github.com/Patman86/x265-Mod-by-Patman/releases/download/4.3%2B22%2B73/x265-4.3%2B22%2B73-1e85ca6eb-.Mod-by-Patman.-x64-x86-64-gcc16.2.0.7z", "34a7b79df700b76554be3966ffb691c2aaa00482823f7035fd93290159adb9f0"),
     "ffmpeg": ("https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-full_build.7z", "1a86f2c8b51b4990ae9a0b0f8bd4f345f5c79389d293ac3fda128a58ec507b16"),
-    "nv": ("https://github.com/rigaya/NVEnc/releases/download/9.45/NVEncC_9.45_x64.7z", "f4eb5f73492685a628219e90ef01e58154319203ca338d191534b865512ea2a7"),
     "media": ("https://mediaarea.net/download/binary/libmediainfo0/26.12/MediaInfo_DLL_26.12_Windows_x64_WithoutInstaller.7z", "29d40204b6092b80b08a13a8b776e81d89f161da55642b7b94d730cc90cba31e"),
     "avs": ("https://github.com/AviSynth/AviSynthPlus/releases/download/v3.7.6/AviSynthPlus_3.7.6_20261025-filesonly.7z", "e7b6273563e10f59857a4085ba0ee7943a639efb73fe3b4ae1ef8c4d19878b9a"),
     "ffms": ("https://github.com/FFMS/ffms2/releases/download/5.0/ffms2-5.0-msvc.7z", "e867a3df7262865107df40f230f5b8e1455905eba9b8852e6f35b1227537caeb"),
@@ -80,7 +79,16 @@ def main():
     copy(cache / "media/Developers/License.html", "licenses/MediaInfo.html")
     copy(cache / "seven/x64/7za.exe", "tools/7za.exe")
     copy(cache / "seven/License.txt", "licenses/7-Zip.txt")
-    copy(one("nv", "NVEncC64.exe").parent, "NVEnc")
+    copy(root/"LICENSE", "LICENSE")
+    copy(root/"docs/licensing.md", "licenses/Giftia.md")
+    for source, expected in {
+        "NVEnc/NVEnc_readme.txt": "090e8a995d568bc61c943e549702785b74dd964e9713391b5cbbe38aa7730cc7",
+        "NVEnc_license.txt": "a1af95239087bb32fe522c1ba673906733158346ba2f839e598b38468b4df351",
+    }.items():
+        notice = out/"licenses"/Path(source).name
+        download("https://raw.githubusercontent.com/rigaya/NVEnc/9.45/" + source, notice)
+        if digest(notice) != expected:
+            raise RuntimeError("Unexpected NVEnc notice: " + source)
     for exe in ("ffmpeg.exe", "ffprobe.exe"):
         copy(one("ffmpeg", exe), exe)
     copy(one("ffmpeg", "LICENSE"), "licenses/FFmpeg.txt")
@@ -97,7 +105,6 @@ def main():
     for name in ("GPL-2.0-or-later", "LGPL-3.0-only", "GPL-3.0-only"):
         download(f"https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/{name}.txt", out/f"licenses/{name}.txt")
     for name, path in {
-        "NVEnc": "rigaya/NVEnc/9.45/NVEnc_license.txt",
         "x264": "Patman86/x264-Mod-by-Patman/0.165.3223%2B44/COPYING",
         "x265": "Patman86/x265-Mod-by-Patman/4.3%2B22%2B73/COPYING",
     }.items():

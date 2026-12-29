@@ -57,13 +57,17 @@ print("PASS portable PATH, Chinese paths, timed SRT and FFmpeg tools:", len(file
 
 # Exercise the exact NVEncC command builder without pretending a GPU ran the plan.
 def preview(should_work=True, **options):
-    entry = dict(input=str(source), preview=True, **options)
+    entry = dict(input=str(source), preview=True) | options
     spec.write_text(json.dumps([entry]), encoding="utf8")
     result = subprocess.run([app, "--batch", spec], cwd=work, env=env, timeout=30)
     text = spec.with_suffix(".json.log").read_text(encoding="utf8")
     assert result.returncode == (0 if should_work else 1), text
     return text
 
+assert not (root / "NVEnc").exists()
+missing = preview(False, mode="nv7000", preview=False)
+assert "https://github.com/rigaya/NVEnc/releases/tag/9.45" in missing and "NVEncC64.exe" in missing
+print("PASS missing NVEncC provides official download and installation path")
 for mode, rate in [("nv7000", 7000), ("nv10000", 10000), ("nvBili", 6000)]:
     text = preview(mode=mode)
     for token in ("--preset P7", "--tune hq", "--multipass 2pass-full", "--lookahead 32",

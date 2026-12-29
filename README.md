@@ -15,14 +15,16 @@ Mac 版使用 SwiftUI，提供 x264、x265、VideoToolbox 解码、字幕烧录�
 
 ## Windows 版
 
-Windows 版使用 C++20 和 Qt 6。独立包内置 Patman x264、x265、FFmpeg、FFprobe、NVEncC、MediaInfo、AviSynth+、FFMS2 和两版 xy-VSFilter。默认使用 CPU 压制和 FFmpeg AAC。显卡编码需另有兼容的 NVIDIA 硬件与驱动。
+Windows 版使用 C++20 和 Qt 6。独立包内置 Patman x264、x265、FFmpeg、FFprobe、MediaInfo、AviSynth+、FFMS2 和两版 xy-VSFilter。默认使用 CPU 压制和 FFmpeg AAC。显卡编码需要兼容的 NVIDIA 硬件和驱动。
+
+**可选的 NVEncC**　公开版请在“视频 → NVEnc / 显卡”选择“官方下载”，从 [rigaya 9.45 发布页](https://github.com/rigaya/NVEnc/releases/tag/9.45) 获取 `NVEncC_9.45_x64.7z`，再通过“安装 NVEncC → 安装本地 7z”导入原包。程序会核对 SHA-256 并解压全部 DLL，保留已有目录。已安装时可直接使用。[手动安装与故障排查](docs/build.md#nvenc)
 
 ![Giftia 工具箱主界面](docs/main.png)
 
 ## 从素材开始
 
 - 拖入一个视频进入单文件模式，拖入多个视频或文件夹建立队列。选择某一行即可单独编辑。**应用到全部**复制当前编码设置，**批量分辨率**只改变尺寸。推荐保留各自的源分辨率。
-- 在 **MediaInfo** 查看色彩、位深、扫描方式、帧率模式、音频与字幕。整理视图结合 MediaInfo 和 FFprobe，原始模式直接显示小丸自带 MediaInfo 的 Inform 报告。
+- 在 **MediaInfo** 查看色彩、位深、扫描方式、帧率模式、音频与字幕。整理视图结合 MediaInfo 和 FFprobe，原始模式直接显示随包 MediaInfo 的 Inform 报告。
 - 在 **视频** 选择 CPU 或显卡，打开 **高级设置** 调整进程优先级、超时、解码器或附加参数。默认优先级为普通。在主页面的 **压制预设** 下拉框切换内置方案与自建预设，旁边可直接保存、批量导入、导出和复制 JSON 分享。右上角的 **我的预设** 也可以跨页调用。
 - 在 **字幕** 选择 ASS、SSA 或 SRT，可按同名和语言后缀匹配。默认使用 FFmpeg / libass 烧录到画面。AviSynth+ x64 可选 xy-VSFilter 稳定版，或开发版的经典 TextSub、TextSubLibass、TextSubMod 和 DVD VobSub（.idx 搭配同名 .sub）。[插件安装和蒙版脚本](docs/build.md#avs-字幕滤镜)。**音频** 默认使用 FFmpeg AAC，也可复制、移除或替换音轨。Nero AAC 仅在用户自行提供该工具时显示。
 - **工具** 支持转封装、合并外部音轨、视频提取、AAC / MP3 / WAV、按关键帧剪切、一图流、黑屏音频视频、GIF 和截图。切回视频页即可继续压制。
@@ -93,3 +95,7 @@ Windows 版使用 C++20 和 Qt 6。独立包内置 Patman x264、x265、FFmpeg�
 ## 构建与测试
 
 参见 [Windows 构建和依赖说明](docs/build.md)。仓库提供源码、资源、测试和打包脚本。Windows 发布包内的工具无需在首次启动时联网下载。第三方工具归各自作者所有，Lucide 图标授权见 [LICENSE-lucide](assets/LICENSE-lucide)。
+
+## 许可证
+
+GiftiaToolbox 自有代码采用 [PolyForm Noncommercial 1.0.0](LICENSE)。允许非商业使用与修改。商业用途通常需另获授权，教育、公共研究、慈善等机构的使用适用许可列明的例外。再分发时请保留相应许可与声明。第三方工具、库和图标沿用各自的许可。详见[授权范围、第三方来源与 NVEncC 分发说明](docs/licensing.md)。

@@ -41,6 +41,9 @@ inline QString ff() {
 inline QString probe() {
     return ffBase() + "/ffprobe.exe";
 }
+inline QString nvRelease() {
+    return "https://github.com/rigaya/NVEnc/releases/tag/9.45";
+}
 inline QString nv() {
     return home() + "/NVEnc/NVEncC64.exe";
 }

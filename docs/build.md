@@ -11,12 +11,21 @@
 | 程序根目录 | 主程序、Qt 6.8.3、MSVC 运行库、FFmpeg 与 FFprobe 9.1、AviSynth+ 3.7.6 和 FFMS2 5.0 |
 | `tools/` | Patman x264 0.165.3223+44、x265 4.3+22+73，均提供 8-bit、10-bit 入口。相同多位深二进制由启动参数区分。另有更新解压工具 7za |
 | `tools/x64/` | MediaInfo 26.12 |
-| `NVEnc/` | rigaya NVEncC 9.45 x64 发行包及随附 DLL。实际编码需要受支持的 NVIDIA 显卡与驱动。部分 VPP 功能另需模型或运行库 |
+| `NVEnc/` | 可选安装位置。公开版不含 rigaya NVEncC 及配套 DLL。实际编码需要受支持的 NVIDIA 显卡与驱动。部分 VPP 功能另需模型或运行库 |
 | `filters/xy/` | 稳定版与开发版 x64 VSFilter，保留独立路径，通过 AVS 加载 |
 | `config/` | 内置 x264 参数包与本地 settings.ini。运行偏好、用户预设、任务日志和更新缓存不会随构建打包 |
 | `licenses/`、`SHA256SUMS.txt` | 第三方说明、下载地址、上游包摘要与本包逐文件校验值 |
 
 使用 CPU 模式无需 NVIDIA 驱动。音频默认使用 FFmpeg AAC。历史 32 位插件、Nero AAC、QTGMC、Premiere Pro、DebugMode FrameServer 和可选 AI 模型均不随包分发。如有本地兼容需求，旧工具仅从本目录的 `tools/` 读取，旧版 XML 仅从 `config/` 读取。没有可用组件时，相应选项会隐藏或不可用。
+
+## NVEnc
+
+1. 点击“视频 → NVEnc / 显卡 → 官方下载”，或直接打开 [rigaya 官方发布页](https://github.com/rigaya/NVEnc/releases/tag/9.45)。在 Assets 中选择 [NVEncC_9.45_x64.7z](https://github.com/rigaya/NVEnc/releases/download/9.45/NVEncC_9.45_x64.7z)。请保留原始文件，不要改用 AviUtl 插件包、源码包或单个 EXE。
+2. 在同一页选择“安装 NVEncC → 安装本地 7z”。程序在本地校验原包并完整解压，建议保留 1.3 GB 可用空间。安装完成后即可查询当前版本支持的选项。已有 NVEnc 目录不会被覆盖。
+3. 手动安装时点“打开程序目录”，将原包内容完整解压到主程序旁的 `NVEnc` 子目录。请确认 `NVEnc/NVEncC64.exe` 和各个 DLL 在同一层。保留 `licenses` 内的上游说明与许可，点击“重新检测”。如果多套了一层文件夹请先调整路径。
+4. 若需升级或修复，请先关闭所有相关任务和程序，把原 NVEnc 目录移到其他位置作为备份。内置校验仅接受指定版本，其他版本需自行核实后手动安装。没有 NVIDIA 硬件时使用 x264 或 x265 即可。
+
+9.45 x64 上游原包 SHA-256 为 `f4eb5f73492685a628219e90ef01e58154319203ca338d191534b865512ea2a7`。公开构建只保留两份上游说明。CI 将显卡组件装在临时测试副本中，归档目录保持独立。详见[第三方许可与再分发说明](licensing.md)。
 
 ## 从空目录构建
 

@@ -52,6 +52,15 @@ jobs:
             }
           }
           if ($failed.Count) { throw "Failed checks: $failed" }
+      - name: Verify local NVEncC installation only in the disposable test copy
+        shell: pwsh
+        run: |
+          if (Test-Path build/GiftiaToolbox/NVEnc) { throw 'NVEnc must not be bundled' }
+          $archive = "$env:RUNNER_TEMP/NVEncC_9.45_x64.7z"
+          curl.exe -fsSL --retry 3 --retry-all-errors -o $archive https://github.com/rigaya/NVEnc/releases/download/9.45/NVEncC_9.45_x64.7z
+          if ($LASTEXITCODE) { throw 'Could not fetch official test archive' }
+          & "$env:RUNNER_TEMP/Giftia Test/GiftiaSmoke.exe" --install-test $archive
+          if ($LASTEXITCODE) { throw 'NVEnc installation test failed' }
       - name: Archive clean tree
         shell: pwsh
         run: |

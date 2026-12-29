@@ -3,6 +3,7 @@
 #include "media.h"
 #include "scheduler.h"
 #include "nvpanel.h"
+#include "nvinstall.h"
 #include "engine.h"
 #include <QtWidgets>
 #include <QtNetwork/QLocalServer>
@@ -430,12 +431,19 @@ class Studio final : public QWidget {
             l->addWidget(pairOf(presets, field("编码器版本", exe), 3, 2));
         }
         if (gpu) {
-            auto options =
-                button("  NVEncC 全部功能  ·  滤镜、编码、硬件查询", "sliders-horizontal", "soft", [this] {
-                    if (nvPanel(this, opt))
-                        redraw();
-                });
-            l->addWidget(options);
+            const bool installed = QFileInfo(nv()).isFile();
+            auto options = button(installed ? "  NVEncC 全部功能  ·  滤镜、编码、硬件查询"
+                                            : "  安装 NVEncC  ·  选择本地 7z",
+                                  "sliders-horizontal", "soft", [this] {
+                                      if (QFileInfo(nv()).isFile() ? nvPanel(this, opt) : NvInstall::setup(this))
+                                          redraw();
+                                  });
+            auto upstream = button("官方下载", "external-link", "frame", [this] {
+                if (!QDesktopServices::openUrl(QUrl(nvRelease())))
+                    message(nvRelease());
+            });
+            upstream->setToolTip(nvRelease());
+            l->addWidget(pairOf(options, upstream, 3, 1));
             if (opt["rawNv"].toBool()) {
                 l->addWidget(label("已启用原生模式。预设、音频和外部封装交由 NVEncC 参数控制。", "tip"));
                 l->addWidget(
@@ -1716,6 +1724,11 @@ class Studio final : public QWidget {
         try {
             for (int i = 0; i < files.size(); ++i)
                 for (const auto &job : expand(files[i], snapshots[i].toObject())) {
+                    if (job.encoder == "NVEncC64.exe" && !QFileInfo(nv()).isFile()) {
+                        if (!NvInstall::setup(this))
+                            return false;
+                        redraw();
+                    }
                     OutputDecision decision{namedOutput(job), {}};
                     auto &path = decision.path;
                     const QFileInfo original(path);
@@ -2080,7 +2093,9 @@ class Studio final : public QWidget {
         box.setTextFormat(Qt::RichText);
         box.setText("<h2>Giftia 工具箱 0.1.0</h2>基于小丸工具箱工作流重构的非官方更新版。<br>使用 C++ / Qt 6 "
                     "制作的编码工具 GUI。<br><br>支持 x264、x265、rigaya NVEncC "
-                    "显卡高速编码、直接烧录字幕、<br>AviSynth 帧服务器和 FFmpeg 工具。<br><br><a "
+                    "显卡高速编码、直接烧录字幕、<br>AviSynth 帧服务器和 FFmpeg 工具。<br><br>"
+                    "自有代码采用 PolyForm Noncommercial 1.0.0。<br>"
+                    "本程序动态链接 Qt 6（LGPLv3）。许可见 LICENSE 和 licenses 目录。<br><br><a "
                     "href='https://github.com/ExpGiftia/GiftiaToolbox'>GitHub · ExpGiftia / GiftiaToolbox</a>");
         box.exec();
     }

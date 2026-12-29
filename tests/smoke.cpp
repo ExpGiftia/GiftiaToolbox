@@ -23,6 +23,21 @@ int main(int argc, char **argv) {
     }
     QApplication a(argc, argv);
     a.setStyle("Fusion");
+    if (a.arguments().value(1) == "--install-test") {
+        const auto archive = a.arguments().value(2);
+        expect(!QFileInfo::exists(nv()), "no NVEncC in public tree");
+        expect(NvInstall::install(home() + "/LICENSE").contains("SHA-256") && !QFileInfo::exists(nv()),
+               "reject incorrect NVEncC archive before extraction");
+        auto error = NvInstall::install(archive);
+        if (!error.isEmpty())
+            std::cerr << error.toStdString() << std::endl;
+        expect(error.isEmpty() && QFileInfo(nv()).isFile(), "install verified original archive");
+        expect(!NvInstall::install(archive).isEmpty(), "preserve existing NVEnc directory");
+        const auto catalog = nvCatalog();
+        expect(catalog.size() > 100 && catalog.contains("--vpp-resize"), "installed NVEnc option-list coverage");
+        std::cout << "options=" << catalog.size() << std::endl;
+        return 0;
+    }
     if (a.arguments().value(1) == "--media-info")
         return emitReport(a.arguments().value(2));
     if (a.arguments().value(1) == "--child-owner") {

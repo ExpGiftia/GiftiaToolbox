@@ -888,6 +888,9 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
     }
 }
 QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool preview) {
+    if (!preview && j.encoder == "NVEncC64.exe" && !QFileInfo(nv()).isFile())
+        throw QString("请下载并完整解压 NVEncC_9.45_x64.7z，或在视频页选择 NVEnc 后安装。\n") +
+            nvRelease() + "\n" + native(nv());
     QString src = QFileInfo(j.input).canonicalFilePath();
     if (src.isEmpty())
         src = QFileInfo(j.input).absoluteFilePath();
