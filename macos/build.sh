@@ -36,7 +36,11 @@ cp "$AVS_WORK/bundle/"* "$contents/Helpers/"
 mkdir -p "$contents/Resources/AVS-Sources" "$contents/Resources/languages"
 cp "$AVS_WORK/sources/"* "$contents/Resources/AVS-Sources/"
 cp ../languages/*.json "$contents/Resources/languages/"
-cp -R Localization/*.lproj "$contents/Resources/"
+# Avoid carrying removed translations into incremental builds.
+for locale in Localization/*.lproj; do
+  rm -rf "$contents/Resources/${locale##*/}"
+  cp -R "$locale" "$contents/Resources/"
+done
 cp Info.plist "$contents/"
 cp ../LICENSE "$contents/Resources/Giftia-LICENSE.txt"
 cp ../docs/licensing.md "$contents/Resources/THIRD-PARTY.md"

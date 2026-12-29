@@ -3,46 +3,11 @@ import SwiftUI
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     let queue = QueueModel()
     private let menus = MenuLanguage()
-    private let startupLanguage = Bundle.main.preferredLocalizations.first
     func applicationDidFinishLaunching(_ notification: Notification) { menus.start() }
-    func offerRestart(for code: String) {
-        guard AppLanguage.codes.contains(code),
-              let url = Bundle.main.url(forResource: code, withExtension: "lproj"),
-              let bundle = Bundle(url: url) else { return }
-        func message(_ key: String) -> String {
-            bundle.localizedString(forKey: key, value: nil, table: nil)
-        }
-        // This preference belongs to Giftia only. AppKit reads it at launch.
+    func applyLanguage(_ code: String) {
+        // AppKit reads this app-specific preference on the next launch.
         UserDefaults.standard.set([code], forKey: "AppleLanguages")
-        UserDefaults.standard.synchronize()
-        menus.refresh()
-        guard code != startupLanguage else { return }
-        let alert = NSAlert()
-        alert.messageText = message("restartTitle")
-        alert.informativeText = queue.busy ? message("running") : message("restartPrompt")
-        if !queue.busy && !queue.items.isEmpty {
-            alert.informativeText += "\n\n" + message("pending")
-        }
-        let now = alert.addButton(withTitle: message("restart"))
-        now.isEnabled = !queue.busy
-        let later = alert.addButton(withTitle: message("later"))
-        later.keyEquivalent = "\u{1b}"
-        if !queue.items.isEmpty { now.keyEquivalent = "" }
-        guard alert.runModal() == .alertFirstButtonReturn, !queue.busy else { return }
-        let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
-        config.activates = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { app, _ in
-            DispatchQueue.main.async {
-                if let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier, !self.queue.busy {
-                    NSApp.terminate(nil)
-                } else {
-                    let error = NSAlert()
-                    error.messageText = message("restartError")
-                    error.runModal()
-                }
-            }
-        }
+        menus.refreshSoon()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !queue.busy }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -80,9 +45,9 @@ import SwiftUI
         Settings {
             Form {
                 Picker(loc("界面语言"), selection: Binding(get: { language }, set: { code in
-                    guard code != language else { return }
+                    guard code != language, AppLanguage.codes.contains(code) else { return }
                     language = code
-                    DispatchQueue.main.async { delegate.offerRestart(for: code) }
+                    delegate.applyLanguage(code)
                 })) {
                     ForEach(AppLanguage.codes.indices, id: \.self) { i in
                         Label(AppLanguage.names[i], systemImage: "globe").tag(AppLanguage.codes[i])
