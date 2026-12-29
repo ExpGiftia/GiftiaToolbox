@@ -28,7 +28,9 @@ assert info(tff)["field_order"]=="tt" and "隔行" in info(tff)["note"]
 tasks=[dict(input=str(vfr),preCfr=True,cfrRate="60"),dict(input=str(ten),avs="bridge",depth=10,cpu="x264_64-10bit.exe"),
        dict(input=str(tff),scan="deint",interlaced=True,name="progressive"),
        dict(input=str(tff),scan="keep",interlaced=True,name="crt")]
-if (root/"encoders/Patman/x264.exe").exists():
+if "--portable" in sys.argv:
+    tasks.append(dict(input=str(ten), mode="x265", hevc="x265_64-10bit[gcc].exe", name="hevc10"))
+elif (root/"encoders/Patman/x264.exe").exists():
     tasks.extend([dict(input=str(ten),cpu=f"x264_Patman64-{n}bit.exe",name=f"pat{n}",mode="crf") for n in [8,10]])
 spec=work/"jobs.json"
 spec.write_text(json.dumps(tasks))
@@ -43,6 +45,8 @@ print([(v["field_order"],v["pix_fmt"],v["avg_frame_rate"]) for v in vs])
 assert Fraction(vs[0]["avg_frame_rate"])==60
 assert vs[1]["pix_fmt"]=="yuv420p10le"
 assert vs[2]["field_order"]=="progressive" and vs[3]["field_order"]=="tt"
-if len(vs)>4:
+if "--portable" in sys.argv:
+    assert vs[4]["codec_name"] == "hevc" and vs[4]["pix_fmt"] == "yuv420p10le"
+elif len(vs)>4:
     assert vs[4]["pix_fmt"]=="yuv420p" and vs[5]["pix_fmt"]=="yuv420p10le"
 print("PASS MediaInfo + CFR + scan + depth")

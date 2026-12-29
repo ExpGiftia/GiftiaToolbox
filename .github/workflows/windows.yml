@@ -44,7 +44,7 @@ jobs:
           Get-Content build\out.txt
           Get-Content build\err.txt | Select-Object -Last 25
           if ($native.ExitCode -ne 0) { $failed += 'native' }
-          foreach ($test in 'media', 'xyfilter', 'regression', 'integration') {
+          foreach ($test in 'media', 'xyfilter', 'regression', 'integration', 'portable') {
             python -u "tests/$test.py" --portable
             if ($LASTEXITCODE) {
               $failed += $test

@@ -74,7 +74,8 @@ def main():
         copy(dll, dll.name)
     for bits in (8, 10):
         copy(cache / "x264/x264.exe", f"tools/x264_64-{bits}bit.exe")
-    copy(cache / "x265/x265.exe", "tools/x265_64-8bit[gcc].exe")
+        copy(cache / "x265/x265.exe", f"tools/x265_64-{bits}bit[gcc].exe")
+    copy(root/"windows/preset.xml", "config/preset.xml")
     copy(cache / "media/MediaInfo.dll", "tools/x64/MediaInfo.dll")
     copy(cache / "media/Developers/License.html", "licenses/MediaInfo.html")
     copy(cache / "seven/x64/7za.exe", "tools/7za.exe")
@@ -95,6 +96,12 @@ def main():
             copy(file, "licenses/xy-stable/" + file.name)
     for name in ("GPL-2.0-or-later", "LGPL-3.0-only", "GPL-3.0-only"):
         download(f"https://raw.githubusercontent.com/qt/qtbase/v6.8.3/LICENSES/{name}.txt", out/f"licenses/{name}.txt")
+    for name, path in {
+        "NVEnc": "rigaya/NVEnc/9.45/NVEnc_license.txt",
+        "x264": "Patman86/x264-Mod-by-Patman/0.165.3223%2B44/COPYING",
+        "x265": "Patman86/x265-Mod-by-Patman/4.3%2B22%2B73/COPYING",
+    }.items():
+        download("https://raw.githubusercontent.com/" + path, out/f"licenses/{name}.txt")
     copy(root/"windows/README.txt", "README.txt")
     (out/"licenses/sources.txt").write_text("\n".join(f"{k}  {v[1]}  {v[0]}" for k,v in packages.items()), encoding="utf8")
     files = sorted(f for f in out.rglob("*") if f.is_file())

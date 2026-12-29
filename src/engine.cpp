@@ -44,6 +44,7 @@ Json defaults(bool factory) {
             {"timeout", 600},
             {"mode", "crf"},
             {"cpu", "x264_64-8bit.exe"},
+            {"hevc", "x265_64-8bit[gcc].exe"},
             {"crf", p.value("x264CRF", "17.9").toDouble()},
             {"rate", p.value("x264Bitrate", "2400").toInt()},
             {"audio", QFileInfo::exists(tool("neroAacEnc.exe")) ? "nero" : "aac"},
@@ -480,7 +481,7 @@ Plan prepare(Job j, Media m, QString temp) {
                 require(suffix(input) == "avi", "请添加 Premiere 的 FrameServer 标记文件（.avi）。");
                 p.script =
                     "AVISource(\"{input}\", audio=" + QString(o["prAudio"].toBool(true) ? "true" : "false") +
-                    ", pixel_type=\"RGB32\")\nConvertToYV12(matrix=\"Rec709\", interlaced=false)\n" +
+                    ", pixel_type=\"RGB32\", utf8=true)\nConvertToYV12(matrix=\"Rec709\", interlaced=false)\n" +
                     str("filter");
             } else if (paste) {
                 p.script = str("script").trimmed();
@@ -489,7 +490,7 @@ Plan prepare(Job j, Media m, QString temp) {
                 bool ffms = modern || str("avsSource") == "ffms";
                 if (modern)
                     plugin = native(home());
-                p.script = "LoadPlugin(\"{plugins}\\" + QString(ffms ? "ffms2" : "LSMASHSource") + ".dll\")\n" +
+                p.script = "LoadPlugin(\"{plugins}\\" + QString(ffms ? "ffms2" : "LSMASHSource") + (modern ? ".dll\", utf8=true)\n" : ".dll\")\n") +
                            QString(ffms ? "FFVideoSource" : "LWLibavVideoSource") +
                            "(\"{input}\", cache=false)\nConvertToYV12(matrix=\"Rec709\")\n" +
                            (str("avs") == "bridge" ? str("filter") : QString());
@@ -519,10 +520,10 @@ Plan prepare(Job j, Media m, QString temp) {
         if (paste || avsInput) {
             if (paste)
                 p.userCode = p.script;
-            p.script = "Import(\"" + native(paste ? temp + "/user.avs" : input) + "\")\n";
+            p.script = "Import(\"" + native(paste ? temp + "/user.avs" : input) + "\", utf8=true)\n";
             p.scriptFile = temp + "/input.avs";
         }
-        p.script += "\nLoadPlugin(\"" + native(dll) + "\")\n" + names.value(renderer) + "(last, file=\"" +
+        p.script += "\nLoadPlugin(\"" + native(dll) + "\", utf8=true)\n" + names.value(renderer) + "(last, file=\"" +
                     native(p.subFile) + "\")\n";
     }
     QString source = avs ? native(p.scriptFile) : in;
@@ -678,6 +679,8 @@ Plan prepare(Job j, Media m, QString temp) {
                 }
                 a << "--output-depth" << (ten ? "10" : "8");
             }
+            if (hevc && j.encoder == "x265_64-10bit[gcc].exe")
+                a << "--output-depth" << "10";
             if (keep)
                 a << "--" + order;
             if (!hevc && integer("threads") > 0)

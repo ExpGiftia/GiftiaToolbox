@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Presets>
+  <x264>
+    <Parameter Name="default">--crf 17.9 --preset slower --ref 4 --bframes 3 --me umh --min-keyint 1 --scenecut 60 --deblock 1:1 --qcomp 0.5 --psy-rd 0.3:0 --aq-mode 2 --aq-strength 0.8</Parameter>
+    <Parameter Name="快速预览">--crf 23 --preset veryfast</Parameter>
+    <Parameter Name="影片高质量">--crf 18 --preset slower --tune film --aq-mode 2 --aq-strength 0.8</Parameter>
+  </x264>
+</Presets>

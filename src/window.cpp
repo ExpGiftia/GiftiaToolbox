@@ -152,6 +152,9 @@ void openPath(QString path) {
 QString fileSize(QString f) {
     return QLocale(QLocale::English).formattedDataSize(QFileInfo(f).size(), 1);
 }
+QSettings localSettings() {
+    return QSettings(home() + "/config/settings.ini", QSettings::IniFormat);
+}
 QString settingsPath() {
     return home() + "/preferences.json";
 }
@@ -387,9 +390,9 @@ class Studio final : public QWidget {
                           {"nv10000", "最高质量  ·  10,000 kbps"},
                           {"nvBili", "B 站大会员  ·  1080p / 6,000"},
                           {"nvFast", "4K 极速  ·  高码率直转"}}
-                : Options{{"crf", "原版默认  ·  CRF 恒定质量"},     {"abr", "目标码率  ·  两遍压制"},
+                : Options{{"crf", "默认  ·  CRF 恒定质量"},     {"abr", "目标码率  ·  两遍压制"},
                           {"bili", "B 站大会员  ·  1080p / 6,000"}, {"uhd", "4K 高画质  ·  CRF 18"},
-                          {"custom", "自定义  ·  小丸参数包"},      {"x265", "x265  ·  HEVC / CRF"}};
+                          {"custom", "自定义  ·  x264 参数包"},      {"x265", "x265  ·  HEVC / CRF"}};
         auto picker = choice("mode", modes, true);
         picker->setObjectName("compressionPresets");
         auto bank = Presets::read();
@@ -462,7 +465,7 @@ class Studio final : public QWidget {
             auto editor = multi("custom", "完整 x264 参数", 100);
             auto presets = presetMap();
             auto names = new QComboBox;
-            names->addItem("选择原版参数包…");
+            names->addItem("选择内置参数包…");
             names->addItems(presets.keys());
             connect(names, &QComboBox::activated, editor, [=](int i) {
                 if (i)
@@ -764,7 +767,7 @@ class Studio final : public QWidget {
         menu.addAction("刷新预设列表", this, [this] { reloadProfiles(); });
         menu.exec(QCursor::pos());
     }
-    bool compat = false, autoUpdate = true, updating = false;
+    bool compat = false, autoUpdate = false, updating = false;
     QString updaterText;
     QPointer<QLabel> updaterLabel;
     Args binariesFor(QString codec) {
@@ -788,8 +791,9 @@ class Studio final : public QWidget {
             settings["cpu"] = depth == 10 ? "x264_64-10bit.exe" : "x264_64-8bit.exe";
         if (!settings["interlaced"].toBool())
             settings.remove("scan");
-        settings["avsSource"] = QSettings().value("avsSource", "plus").toString();
-        settings["classic"] = QSettings().value("classic", true).toBool();
+        settings["avsSource"] = QFileInfo::exists(::legacy()) && QFileInfo::exists(tool("AviSynth.dll"))
+                                    ? localSettings().value("avsSource", "plus").toString() : "plus";
+        settings["classic"] = localSettings().value("classic", true).toBool();
         if (!compat) {
             if (settings["cpu"].toString().contains("_32"))
                 settings["cpu"] = "x264_64-8bit.exe";
@@ -820,7 +824,7 @@ class Studio final : public QWidget {
             if (updaterText.isEmpty())
                 updaterText = "更新中断，已保留当前版本。";
             if (!code)
-                QSettings().setValue("ffChecked", QDateTime::currentDateTime());
+                localSettings().setValue("ffChecked", QDateTime::currentDateTime());
             if (updaterLabel)
                 updaterLabel->setText(updaterText);
             else if (manual)
@@ -841,7 +845,7 @@ class Studio final : public QWidget {
         themes->setCurrentIndex(appearance);
         styleRow->addWidget(themes);
         connect(themes, &QComboBox::activated, this, [](int i) {
-            QSettings().setValue("appearance", i);
+            localSettings().setValue("appearance", i);
             paintTheme(i);
         });
         l->addWidget(rule());
@@ -852,7 +856,7 @@ class Studio final : public QWidget {
         connect(legacy, &QCheckBox::clicked, this, [legacy, this](bool on) {
             if (!on) {
                 compat = false;
-                QSettings().setValue("compat", false);
+                localSettings().setValue("compat", false);
                 resolveInput(opt, selected());
                 return;
             }
@@ -871,23 +875,25 @@ class Studio final : public QWidget {
                 return;
             }
             compat = true;
-            QSettings().setValue("compat", true);
+            localSettings().setValue("compat", true);
         });
         l->addWidget(label("内置 x264 / x265 与 AviSynth+ x64。历史兼容模式需另装 32 位工具。", "muted"));
         auto avsEnv = new QComboBox;
-        avsEnv->addItems({"AviSynth+ x64（推荐）", "原版 32 位 · L-SMASH", "原版 32 位 · FFMS2"});
+        avsEnv->addItem("AviSynth+ x64（推荐）");
+        if (QFileInfo::exists(::legacy()) && QFileInfo::exists(tool("AviSynth.dll")))
+            avsEnv->addItems({"原版 32 位 · L-SMASH", "原版 32 位 · FFMS2"});
         avsEnv->setCurrentIndex(qMax(0, int(Args{"plus", "lw", "ffms"}.indexOf(value("avsSource")))));
         auto classic = check("classic", "旧版 x264 使用 avs4x26x", true);
         classic->setEnabled(avsEnv->currentIndex() > 0);
         connect(avsEnv, &QComboBox::activated, this, [this, classic](int i) {
             opt["avsSource"] = Args{"plus", "lw", "ffms"}[i];
             classic->setEnabled(i > 0);
-            QSettings().setValue("avsSource", opt["avsSource"].toString());
+            localSettings().setValue("avsSource", opt["avsSource"].toString());
         });
-        connect(classic, &QCheckBox::clicked, this, [](bool v) { QSettings().setValue("classic", v); });
+        connect(classic, &QCheckBox::clicked, this, [](bool v) { localSettings().setValue("classic", v); });
         l->addWidget(pairOf(field("AVS 兼容环境", avsEnv), field("原版桥接", classic)));
         l->addWidget(rule());
-        l->addWidget(button("恢复小丸默认压制参数", "rotate-ccw", "flat", [this] { reset->click(); }), 0,
+        l->addWidget(button("恢复内置默认压制参数", "rotate-ccw", "flat", [this] { reset->click(); }), 0,
                      Qt::AlignLeft);
         l->addWidget(rule());
         l->addWidget(label("FFmpeg 自动更新", "h2"));
@@ -896,7 +902,7 @@ class Studio final : public QWidget {
         l->addWidget(automatic);
         connect(automatic, &QCheckBox::clicked, this, [this](bool on) {
             autoUpdate = on;
-            QSettings().setValue("autoUpdate", on);
+            localSettings().setValue("autoUpdate", on);
         });
         auto currentVersion = QFileInfo(ff()).absolutePath() == home() ? QString("本地基线版本")
                                                                        : QFileInfo(ff()).dir().dirName();
@@ -918,7 +924,7 @@ class Studio final : public QWidget {
                 FFUpdate::activate("");
                 automatic->setChecked(false);
                 autoUpdate = false;
-                QSettings().setValue("autoUpdate", false);
+                localSettings().setValue("autoUpdate", false);
                 updaterText = "下次启动使用本地基线版本，已关闭自动更新。";
                 updaterLabel->setText(updaterText);
             } catch (QString e) {
@@ -1009,7 +1015,7 @@ class Studio final : public QWidget {
             box->setReadOnly(true);
             box->setLineWrapMode(QPlainTextEdit::NoWrap);
             box->setPlainText(
-                raw.isEmpty() ? "没有原始报告。请检查小丸工具目录下的 x64/MediaInfo.dll 和素材格式。" : raw);
+                raw.isEmpty() ? "没有原始报告。请检查程序目录下的 tools/x64/MediaInfo.dll 和素材格式。" : raw);
             box->setMinimumHeight(355);
             l->addWidget(box, 1);
             auto b = button("复制原始报告", "copy", "", [raw] { QApplication::clipboard()->setText(raw); });
@@ -1181,7 +1187,8 @@ class Studio final : public QWidget {
                 if (value("avs") == "bridge") {
                     l->addWidget(field("在源滤镜和 ConvertToYV12 后追加",
                                        multi("filter", "Crop(0,0,0,0)\n# LanczosResize(1280,720)", 100)));
-                    l->addWidget(button("插入原版 QTGMC 模板", "plus", "", [this] {
+                    if (QFileInfo::exists(tool("avs/plugins/QTGMC-3.32.avsi")))
+                        l->addWidget(button("插入原版 QTGMC 模板", "plus", "", [this] {
                         opt["filter"] = value("filter") + "\nImport(\"" +
                                         native(tool("avs/plugins/QTGMC-3.32.avsi")) +
                                         "\")\nQTGMC(preset=\"Medium\",fpsdivisor=2)";
@@ -2071,8 +2078,8 @@ class Studio final : public QWidget {
         QMessageBox box(this);
         box.setWindowTitle("关于 Giftia 工具箱");
         box.setTextFormat(Qt::RichText);
-        box.setText("<h2>Giftia 工具箱 1.0</h2>基于小丸工具箱工作流重构的非官方更新版。<br>使用 C++ / Qt 6 "
-                    "制作的编码工具 GUI。<br><br>支持 x264、rigaya NVEncC "
+        box.setText("<h2>Giftia 工具箱 0.1.0</h2>基于小丸工具箱工作流重构的非官方更新版。<br>使用 C++ / Qt 6 "
+                    "制作的编码工具 GUI。<br><br>支持 x264、x265、rigaya NVEncC "
                     "显卡高速编码、直接烧录字幕、<br>AviSynth 帧服务器和 FFmpeg 工具。<br><br><a "
                     "href='https://github.com/ExpGiftia/GiftiaToolbox'>GitHub · ExpGiftia / GiftiaToolbox</a>");
         box.exec();
@@ -2224,7 +2231,7 @@ class Studio final : public QWidget {
         }
         reset = button("", "rotate-ccw", "flat", [this] {
             auto r = QMessageBox::question(this, "恢复设置",
-                                           "恢复本机小丸配置及默认输入模式？当前未保存的参数将被清除。");
+                                           "恢复本目录的默认压制参数及默认输入模式？当前未保存的参数将被清除。");
             if (r == QMessageBox::Yes) {
                 auto fmt = value("container");
                 opt = defaults();
@@ -2238,7 +2245,7 @@ class Studio final : public QWidget {
                 refreshMedia();
             }
         });
-        reset->setToolTip("恢复小丸默认参数");
+        reset->setToolTip("恢复内置默认参数");
         reset->setParent(right);
         reset->hide();
         scroll = new QScrollArea;
@@ -2311,8 +2318,8 @@ class Studio final : public QWidget {
             if (f == selected() && current == 5)
                 redraw();
         };
-        compat = QSettings().value("compat", false).toBool();
-        autoUpdate = QSettings().value("autoUpdate", true).toBool();
+        compat = localSettings().value("compat", false).toBool();
+        autoUpdate = localSettings().value("autoUpdate", false).toBool();
         resolveInput(opt, {});
         setQueue(false);
         showPage(0);
@@ -2321,7 +2328,7 @@ class Studio final : public QWidget {
             QTimer::singleShot(2500, this, [this] {
                 if (!autoUpdate)
                     return;
-                auto last = QSettings().value("ffChecked").toDateTime();
+                auto last = localSettings().value("ffChecked").toDateTime();
                 if (!last.isValid() || last.daysTo(QDateTime::currentDateTime()) >= 7)
                     checkUpdate(false);
             });
@@ -2428,7 +2435,7 @@ class Studio final : public QWidget {
 };
 } // namespace
 int showStudio(QApplication &app) {
-    auto theme = QSettings().value("appearance", 2).toInt();
+    auto theme = localSettings().value("appearance", 2).toInt();
     if (app.arguments().contains("--snapshot") && qEnvironmentVariableIsSet("GIFTIA_TEST_THEME"))
         theme = qEnvironmentVariableIntValue("GIFTIA_TEST_THEME");
     paintTheme(theme);

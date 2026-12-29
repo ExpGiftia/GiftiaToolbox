@@ -40,6 +40,12 @@ int main(int argc, char **argv) {
     a.setStyleSheet(QString::fromUtf8(asset("light.qss")).replace("@ASSET", home() + "/assets"));
     QTemporaryDir tmp;
     Json profile = defaults();
+    if (QFileInfo::exists(home() + "/config/preset.xml")) {
+        expect(tool("") == home() + "/tools", "encoders are local to this installation");
+        expect(localSettings().fileName() == home() + "/config/settings.ini", "isolated INI settings");
+        expect(!profile["custom"].toString().isEmpty(), "factory x264 parameters are available offline");
+        expect(profile["audio"] == "aac" || QFileInfo::exists(tool("neroAacEnc.exe")), "available AAC encoder");
+    }
     profile["sub"] = "C:/private/sub.srt";
     profile["out"] = "D:/private";
     profile["script"] = "private";
