@@ -13,19 +13,36 @@ class TaskRun final : public QObject {
     Control ctl;
     LoadPlan plan;
     QHash<int, QVariantMap> successes, earlier;
-    QStringList fileState;
-    QString title, stage = uiText("正在准备"), errors, output;
+    enum class State { Waiting, Running, Done, Failed, Cancelled };
+    struct FileStatus {
+        State state = State::Waiting;
+        QString progress;
+    };
+    QList<FileStatus> fileState;
+    QString stage, errors, output;
     int good = 0, bad = 0, percent = 0;
     bool finished = false;
     QPointer<QDialog> floating;
     TaskRun(Args sources, Json options, LoadPlan load)
         : QObject(qApp), files(sources), cfg(options), plan(load) {
-        title = QFileInfo(files.first()).fileName();
-        if (files.size() > 1)
-            title += uiText(" 等 ") + num(files.size()) + uiText(" 个文件");
-        for (int i = 0; i < files.size(); i++)
-            fileState << uiText("等待");
+        fileState.resize(files.size());
         all.prepend(this);
+    }
+    QString batchTitle() const {
+        auto name = QFileInfo(files.first()).fileName();
+        if (files.size() > 1)
+            name += uiText(" 等 ") + num(files.size()) + uiText(" 个文件");
+        return name;
+    }
+    QString fileStatus(int i) const {
+        const auto &info = fileState.at(i);
+        switch (info.state) {
+        case State::Running: return info.progress;
+        case State::Done: return uiText("已完成 ") + num(successes.value(i).size()) + uiText(" 项");
+        case State::Failed: return uiText("失败，待重试");
+        case State::Cancelled: return uiText("已取消，待重试");
+        default: return uiText("等待");
+        }
     }
     static int running() {
         int n = 0;
@@ -64,12 +81,13 @@ class TaskRun final : public QObject {
     QSet<QString> keys;
     QString summary() const {
         if (finished)
-            return stage;
+            return (ctl.stop ? uiText("已取消   ·   ") : QString()) + uiText("完成 ") + num(good) +
+                   uiText(" 项   ·   失败 ") + num(bad) + uiText(" 项");
         if (ctl.stop)
             return uiText("正在终止…");
         if (ctl.hold)
             return ctl.running > ctl.paused.load() ? uiText("正在暂停…") : uiText("已暂停");
-        return num(good + bad) + " / " + num(plan.count) + "    ·    " + stage + "    " + num(percent) + "%";
+        return num(good + bad) + " / " + num(plan.count) + "    ·    " + (stage.isEmpty() ? uiText("正在准备") : stage) + "    " + num(percent) + "%";
     }
     QString logFile;
     std::atomic_bool logError = false;
@@ -85,7 +103,7 @@ class TaskRun final : public QObject {
         errorWindow = d;
         d->setWindowIcon(QIcon(picture("logo", {64, 64})));
         d->setAttribute(Qt::WA_DeleteOnClose);
-        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  压制失败")); });
+        onLanguage(d, [d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  压制失败")); });
         d->setMinimumWidth(510);
         auto l = col(d, 20, 12);
         l->addWidget(liveLabel("压制失败", "h2"));
@@ -102,7 +120,7 @@ class TaskRun final : public QObject {
         bool saved = !logError && QFileInfo(logFile).size() > 0;
         auto help =
             liveLabel(saved ? QString("寻求帮助时，请附上本次压制日志和报错截图。分享前请检查并遮挡私人路径等敏感信息。")
-                        : uiText("日志写入失败，请检查磁盘空间和 log 目录权限。寻求帮助时，请附上报错截图。"),
+                        : QString("日志写入失败，请检查磁盘空间和 log 目录权限。寻求帮助时，请附上报错截图。"),
                   "tip");
         l->addWidget(help);
         if (saved) {
@@ -142,7 +160,7 @@ class TaskRun final : public QObject {
         record("Giftia Toolbox  ·  " + QSysInfo::prettyProductName() + "  ·  " + CpuInfo().model);
         record("FFmpeg " + (activeVersion().isEmpty() ? QString(uiText("本地基线")) : activeVersion()) + "  ·  " +
                num(plan.count) + uiText(" 项  ·  ") + num(plan.lanes) + uiText(" 路"));
-        record(uiText("准备开始  ·  ") + title);
+        record(uiText("准备开始  ·  ") + batchTitle());
         auto thread = QThread::create([this, log] {
             Dispatch hooks;
             hooks.begin = [this](int lanes, int count) {
@@ -159,7 +177,7 @@ class TaskRun final : public QObject {
                     this,
                     [=, this] {
                         stage = name;
-                        fileState[i] = name + "  " + num(pct) + "%";
+                        fileState[i] = {State::Running, name + "  " + num(pct) + "%"};
                         percent = qMax(percent, qMin(99, ((good + bad) * 100 + pct) / qMax(1, plan.count)));
                     },
                     Qt::QueuedConnection);
@@ -172,12 +190,12 @@ class TaskRun final : public QObject {
                             ++good;
                             successes[i][encoder] = result;
                             output = result;
-                            fileState[i] = uiText("已完成 ") + num(successes[i].size()) + uiText(" 项");
+                            fileState[i].state = State::Done;
                         } else if (!ctl.stop) {
                             ++bad;
                             record(result);
                             errors += QFileInfo(files[i]).fileName() + "    " + friendlyError(result) + "\n";
-                            fileState[i] = uiText("失败，待重试");
+                            fileState[i].state = State::Failed;
                             reportError();
                         }
                     },
@@ -189,12 +207,10 @@ class TaskRun final : public QObject {
             finished = true;
             if (!ctl.stop)
                 percent = 100;
-            stage = (ctl.stop ? QString(uiText("已取消   ·   ")) : QString()) + uiText("完成 ") + num(good) +
-                    uiText(" 项   ·   失败 ") + num(bad) + uiText(" 项");
-            record(stage);
+            record(summary());
             for (int i = 0; i < files.size(); i++)
                 if (incomplete(i))
-                    fileState[i] = ctl.stop ? uiText("已取消，待重试") : uiText("失败，待重试");
+                    fileState[i].state = ctl.stop ? State::Cancelled : State::Failed;
             if (logError && errors.isEmpty()) {
                 auto msg = new QMessageBox(QMessageBox::Warning, uiText("压制日志写入失败"),
                                            uiText("请检查压制日志目录权限和磁盘空间。最近输出可在控制台查看。"),
@@ -301,7 +317,7 @@ class TaskRun final : public QObject {
         auto d = new QDialog(nullptr, Qt::Window);
         console = d;
         d->setAttribute(Qt::WA_DeleteOnClose);
-        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  编码控制台  ·  ") + title); });
+        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  编码控制台  ·  ") + batchTitle()); });
         d->setWindowIcon(QIcon(picture("logo", {64, 64})));
         d->resize(QSize(840, 500).boundedTo(d->screen()->availableGeometry().size() - QSize(36, 58)));
         auto l = col(d, 16, 12);
@@ -380,7 +396,7 @@ class TaskRun final : public QObject {
         }
         auto d = new QDialog(nullptr, Qt::Window);
         d->setAttribute(Qt::WA_DeleteOnClose);
-        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  ") + title); });
+        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  ") + batchTitle()); });
         d->setWindowIcon(host->windowIcon());
         d->resize(710, 236);
         auto box = col(d, 12);
@@ -394,8 +410,12 @@ class TaskRun final : public QObject {
         auto l = col(frame, 16, 10);
         auto header = row();
         l->addLayout(header);
-        auto name = label(frame->fontMetrics().elidedText(title, Qt::ElideMiddle, 315), "h2");
-        name->setToolTip(title);
+        auto name = label("", "h2");
+        onLanguage(name, [this, name] {
+            const auto title = batchTitle();
+            name->setText(name->fontMetrics().elidedText(title, Qt::ElideMiddle, 315));
+            name->setToolTip(title);
+        });
         header->addWidget(name);
         header->addStretch();
         auto badge = label("", "badge");
@@ -463,7 +483,7 @@ class TaskRun final : public QObject {
             back->setVisible(!separate && finished && good < plan.count);
             if (details->isVisible())
                 for (int i = 0; i < files.size(); ++i) {
-                    auto caption = fileState[i] + "    " + QFileInfo(files[i]).fileName();
+                    auto caption = fileStatus(i) + "    " + QFileInfo(files[i]).fileName();
                     if (details->item(i)->text() != caption)
                         details->item(i)->setText(caption);
                 }

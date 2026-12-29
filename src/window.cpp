@@ -891,6 +891,7 @@ class Studio final : public QWidget {
         for (int i = 0; i < list->count(); ++i) {
             auto item = list->item(i);
             renderRow(item, item->data(SettingsRole).toJsonObject());
+            updateMediaTip(item);
         }
         redraw();
         refreshMedia();
@@ -1037,6 +1038,11 @@ class Studio final : public QWidget {
     Inspector inspector;
     bool rawInfo = false;
     QPointer<QLabel> mediaHint;
+    void updateMediaTip(QListWidgetItem *item) {
+        const auto f = item->data(Qt::UserRole).toString();
+        if (inspector.reports.contains(f))
+            item->setToolTip(native(f) + "\n" + mediaSummary(f) + "\n" + inspector.reports.value(f)["note"].toString());
+    }
     QString mediaSummary(QString file) {
         auto d = inspector.reports.value(file);
         if (d.isEmpty())
@@ -2405,8 +2411,7 @@ class Studio final : public QWidget {
             for (int i = 0; i < list->count(); i++) {
                 auto item = list->item(i);
                 if (item->data(Qt::UserRole).toString() == f) {
-                    item->setToolTip(native(f) + "\n" + mediaSummary(f) + "\n" +
-                                     inspector.reports[f]["note"].toString());
+                    updateMediaTip(item);
                     if (syncRisk(inspector.reports[f]) || interlaced(inspector.reports[f]))
                         item->setIcon(icon("circle-alert", "#dd8417"));
                 }

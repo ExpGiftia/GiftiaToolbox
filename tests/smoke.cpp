@@ -216,7 +216,7 @@ int main(int argc, char **argv) {
             return false;
         }
     } watch;
-    a.installEventFilter(&watch);
+
     const auto selectedRow = list->currentRow();
     const auto untouched = list->item(1 - selectedRow)->data(Qt::UserRole + 2).toJsonObject();
     const auto hasButton = [&](const QString &key) {
@@ -229,6 +229,12 @@ int main(int argc, char **argv) {
             if (l->isVisible() && l->text() == uiText(key)) return true;
         return false;
     };
+    TaskRun languageTask({"保存位置.mp4", "two.mp4"}, defaults(), LoadPlan{});
+    languageTask.finished = true;
+    languageTask.logError = true;
+    languageTask.reportError();
+    pump();
+    a.installEventFilter(&watch);
     for (int i : {2, 3, 1, 3, 2, 0}) {
         auto languages = w.findChild<QComboBox *>("uiLanguage");
         expect(languages && languages->count() == 4, "four built-in languages");
@@ -254,8 +260,18 @@ int main(int argc, char **argv) {
         expect(list->count() == 2 && list->currentRow() == selectedRow &&
                list->item(1 - selectedRow)->data(Qt::UserRole + 2).toJsonObject() == untouched,
                "language change preserves queue and independent options");
+        bool translatedHint = false;
+        for (auto label : languageTask.errorWindow->findChildren<QLabel *>())
+            translatedHint |= label->text() == uiText("日志写入失败，请检查磁盘空间和 log 目录权限。寻求帮助时，请附上报错截图。");
+        expect(translatedHint && languageTask.errorWindow->windowTitle() == uiText("Giftia 工具箱  ·  压制失败") &&
+               languageTask.batchTitle() == "保存位置.mp4" + uiText(" 等 ") + "2" + uiText(" 个文件") &&
+               languageTask.fileStatus(0) == uiText("等待") && languageTask.summary().startsWith(uiText("完成 ")),
+               "live task dialog and batch strings preserve filenames");
     }
     a.removeEventFilter(&watch);
+    languageTask.errorWindow->close();
+    pump();
+    TaskRun::all.removeOne(&languageTask);
     QComboBox *theme = nullptr;
     for (auto c : w.findChildren<QComboBox *>())
         if (c->property("appearance").toBool())
