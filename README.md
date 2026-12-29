@@ -2,13 +2,20 @@
 
 **GiftiaToolbox** 是基于小丸工具箱工作流重新设计的非官方视频压制工具。仓库包含 Windows 版和 macOS 版。
 
-**[下载 macOS 版 DMG](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/macos-v0.1.0)** · Apple 芯片，macOS 14 及以上。0.1.0 为预发布版，采用临时签名，尚未经 Apple 公证。
+## 下载 v0.1.0
 
-Mac 版使用原生 SwiftUI 界面，支持 x264、x265、VideoToolbox 解码、烧录字幕与批量压制。详见[安装、使用与构建说明](docs/macos.md)。
+| 平台 | 安装包 | 使用方法 |
+| --- | --- | --- |
+| Windows x64 | [独立便携包 ZIP](https://github.com/ExpGiftia/GiftiaToolbox/releases/download/v0.1.0/GiftiaToolbox-0.1.0-Windows-x64.zip) | 完整解压到新的可写目录，打开 GiftiaToolbox.exe。无需安装小丸工具箱 |
+| macOS 14+ · Apple 芯片 | [拖拽安装 DMG](https://github.com/ExpGiftia/GiftiaToolbox/releases/download/v0.1.0/GiftiaToolbox-0.1.0-macOS-arm64.dmg) | 将应用拖到“应用程序”。沿用 macos-v0.1.0 安装包，临时签名，未经 Apple 公证 |
+
+[正式版与 SHA-256 校验](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/v0.1.0) · [Windows 功能核对](docs/windows-checks.md) · [macOS 使用与构建](docs/macos.md)
+
+Mac 版使用 SwiftUI，提供 x264、x265、VideoToolbox 解码、字幕烧录与批量压制。以下功能介绍适用于 Windows 版。
 
 ## Windows 版
 
-Windows 版的界面与任务调度使用 C++20 和 Qt 6。它保留了小丸的 x264 参数、AVS 脚本桥接和 FFmpeg 常用工具，引入 rigaya NVEncC 显卡高速编码，支持直接合成字幕。
+Windows 版使用 C++20 和 Qt 6。独立包内置 Patman x264、x265、FFmpeg、FFprobe、NVEncC、MediaInfo、AviSynth+、FFMS2 和两版 xy-VSFilter。默认使用 CPU 压制和 FFmpeg AAC。显卡编码需另有兼容的 NVIDIA 硬件与驱动。
 
 ![Giftia 工具箱主界面](docs/main.png)
 
@@ -17,7 +24,7 @@ Windows 版的界面与任务调度使用 C++20 和 Qt 6。它保留了小丸的
 - 拖入一个视频进入单文件模式，拖入多个视频或文件夹建立队列。选择某一行即可单独编辑。**应用到全部**复制当前编码设置，**批量分辨率**只改变尺寸。推荐保留各自的源分辨率。
 - 在 **MediaInfo** 查看色彩、位深、扫描方式、帧率模式、音频与字幕。整理视图结合 MediaInfo 和 FFprobe，原始模式直接显示小丸自带 MediaInfo 的 Inform 报告。
 - 在 **视频** 选择 CPU 或显卡，打开 **高级设置** 调整进程优先级、超时、解码器或附加参数。默认优先级为普通。在主页面的 **压制预设** 下拉框切换内置方案与自建预设，旁边可直接保存、批量导入、导出和复制 JSON 分享。右上角的 **我的预设** 也可以跨页调用。
-- 在 **字幕** 选择 ASS、SSA 或 SRT，可按同名和语言后缀匹配。默认使用 FFmpeg / libass 烧录到画面。AviSynth+ x64 可选 xy-VSFilter 稳定版，或开发版的经典 TextSub、TextSubLibass、TextSubMod 和 DVD VobSub（.idx 搭配同名 .sub）。[插件安装和蒙版脚本](docs/build.md#avs-字幕滤镜)。**音频** 可选 Nero AAC、FFmpeg AAC、复制、移除或替换。
+- 在 **字幕** 选择 ASS、SSA 或 SRT，可按同名和语言后缀匹配。默认使用 FFmpeg / libass 烧录到画面。AviSynth+ x64 可选 xy-VSFilter 稳定版，或开发版的经典 TextSub、TextSubLibass、TextSubMod 和 DVD VobSub（.idx 搭配同名 .sub）。[插件安装和蒙版脚本](docs/build.md#avs-字幕滤镜)。**音频** 默认使用 FFmpeg AAC，也可复制、移除或替换音轨。Nero AAC 仅在用户自行提供该工具时显示。
 - **工具** 支持转封装、合并外部音轨、视频提取、AAC / MP3 / WAV、按关键帧剪切、一图流、黑屏音频视频、GIF 和截图。切回视频页即可继续压制。
 
 - **设置** 提供浅色、深色和跟随系统三种外观，默认跟随系统，颜色随 Windows 主题实时切换。优先使用思源黑体，支持分数缩放。可在此管理 32 位兼容性、AVS 环境和 FFmpeg 更新。
@@ -37,9 +44,9 @@ Windows 版的界面与任务调度使用 C++20 和 Qt 6。它保留了小丸的
 
 | 用途 | 行为 |
 | --- | --- |
-| 小丸常规压制 | 默认 x264 x64 8-bit，读取上级目录小丸配置。保留原版 preset 8、参考帧 4、B 帧 3、UMH 和约 10 秒 GOP。支持 CRF、目标码率两遍以及 preset.xml 自定义参数 |
+| 小丸常规压制 | 默认 x264 x64 8-bit，CRF 17.9。仅读取程序内 config 目录。保留原版 preset 8、参考帧 4、B 帧 3、UMH 和约 10 秒 GOP。支持 CRF、目标码率两遍以及 preset.xml 自定义参数 |
 | 10-bit | 勾选跟随源位深后，已识别的 10-bit 素材自动切至 x264 x64 10-bit。手选编码器可覆盖 |
-| CPU 多版本 | 可同时生成多个 x264 版本，保留原版，可选 Patman 改进版和 x265。32 位默认隐藏，需在设置中确认兼容提示 |
+| CPU 多版本 | 内置 Patman x264 与 x265 的 8-bit、10-bit 入口，可同时输出多个 x264 版本。32 位旧工具单独配置 |
 | B 站大会员 | H.264，默认 1080p 等比补边，视频目标 6000 kbps。x264 两遍或 NVEncC P7。源帧率不超过 60 时保留，高于 60 时推荐转 60。以小丸 Bilibili 参数包为参考，未使用旧批处理或宏 |
 | 4K 高画质 | CPU x264、CRF 18，超高分辨率 Film 参数，默认保留原尺寸 |
 | 显卡最高质量档 | 7000 / 10000 kbps VBR，P7、HQ、全分辨率双遍、32 帧前瞻、空间和时间 AQ |
@@ -64,7 +71,7 @@ Windows 版的界面与任务调度使用 C++20 和 Qt 6。它保留了小丸的
 2. 保持帧服务运行，把生成的标记 AVI 拖入 Giftia，在 AVS 页选择 Premiere Pro。无声序列关闭音频读取。
 3. 使用 AviSynth+ 的 AVISource，把 RGB32 转为 Rec.709 YV12，通过 Y4M 向 x264、x265 或 NVEncC 送帧。任务结束后再停止帧服务。实时源串行读取。
 
-支持直接加载可信的 AVS、粘贴完整脚本、FFMS2 自动搭桥和原版 32 位 L-SMASH / FFMS2 / avs4x26x。旧版桥接只传输 8-bit。AVS 和自定义编码参数可以访问本机文件，请仅使用可信内容。帧服务器思路可参考 [B 站手册第四节](https://www.bilibili.com/opus/316117328225949708)。
+支持直接加载可信的 AVS、粘贴完整脚本、FFMS2 自动搭桥。历史 32 位 L-SMASH / FFMS2 / avs4x26x 需要另配，只传输 8-bit。AVS 和自定义编码参数可以访问本机文件，请仅使用可信内容。帧服务器思路可参考 [B 站手册第四节](https://www.bilibili.com/opus/316117328225949708)。
 
 ## 主界面任务管理
 
@@ -85,4 +92,4 @@ Windows 版的界面与任务调度使用 C++20 和 Qt 6。它保留了小丸的
 
 ## 构建与测试
 
-参见 [Windows 构建和依赖说明](docs/build.md)。仓库提供 GUI 源码、资源和测试。原版小丸、FFmpeg、编码器、插件、模型及用户配置均需自行准备。第三方工具归各自作者所有，Lucide 图标授权见 [LICENSE-lucide](assets/LICENSE-lucide)。
+参见 [Windows 构建和依赖说明](docs/build.md)。仓库提供源码、资源、测试和打包脚本。Windows 发布包内的工具无需在首次启动时联网下载。第三方工具归各自作者所有，Lucide 图标授权见 [LICENSE-lucide](assets/LICENSE-lucide)。

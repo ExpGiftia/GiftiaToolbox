@@ -1,72 +1,62 @@
-# Windows x64 构建与运行
+# Windows x64 独立版
 
-## 构建
+## 直接使用
 
-使用带 C++ 桌面工作负载、CMake 与 Windows SDK 的 Visual Studio 2022，安装 Qt 6.8.3 MSVC 2022 x64 的 qtbase（含 Qt Network）与 qtsvg 组件。使用 PowerShell 7，在仓库根目录运行下列命令，Qt 路径请换成本机路径。
+在 [v0.1.0 发布页](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/v0.1.0) 下载 Windows ZIP。完整解压到一个全新的可写目录，双击其中的 `GiftiaToolbox.exe`。请保留目录结构。可把整个文件夹移动到另一台 Windows x64 电脑。请勿与旧包合并或覆盖原有工具。
+
+首次启动使用本地工具、默认参数和空白队列。默认不自动检查更新。工具路径以程序文件夹为准，不读取上级小丸目录。已有配置可以手动导入，使用自定义脚本前请确认来源。
+
+| 位置 | 内容 |
+| --- | --- |
+| 程序根目录 | 主程序、Qt 6.8.3、MSVC 运行库、FFmpeg 与 FFprobe 9.1、AviSynth+ 3.7.6 和 FFMS2 5.0 |
+| `tools/` | Patman x264 0.165.3223+44、x265 4.3+22+73，均提供 8-bit、10-bit 入口。相同多位深二进制由启动参数区分。另有更新解压工具 7za |
+| `tools/x64/` | MediaInfo 26.12 |
+| `NVEnc/` | rigaya NVEncC 9.45 x64 发行包及随附 DLL。实际编码需要受支持的 NVIDIA 显卡与驱动。部分 VPP 功能另需模型或运行库 |
+| `filters/xy/` | 稳定版与开发版 x64 VSFilter，保留独立路径，通过 AVS 加载 |
+| `config/` | 内置 x264 参数包与本地 settings.ini。运行偏好、用户预设、任务日志和更新缓存不会随构建打包 |
+| `licenses/`、`SHA256SUMS.txt` | 第三方说明、下载地址、上游包摘要与本包逐文件校验值 |
+
+使用 CPU 模式无需 NVIDIA 驱动。音频默认使用 FFmpeg AAC。历史 32 位插件、Nero AAC、QTGMC、Premiere Pro、DebugMode FrameServer 和可选 AI 模型均不随包分发。如有本地兼容需求，旧工具仅从本目录的 `tools/` 读取，旧版 XML 仅从 `config/` 读取。没有可用组件时，相应选项会隐藏或不可用。
+
+## 从空目录构建
+
+GitHub Actions 的 [Windows 工作流](../.github/workflows/windows.yml) 在全新的 Windows Server 2022 环境构建主程序和测试，在空目录收集运行文件，再拷贝到源码树以外测试。归档的是未经运行的原始目录。安装包不含测试文件、缓存、日志和个人设置。
+
+手动构建需要 Visual Studio 2022 C++ 桌面工具、Windows SDK、CMake、PowerShell 7、Qt 6.8.3 MSVC 2022 x64（qtbase 与 qtsvg）、Python 3.11+、7-Zip 命令行、curl 和已登录的 GitHub CLI。开发版 VSFilter 来自 GitHub Actions 产物，下载可能因上游过期而失效。校验不匹配时构建会中止。发布 ZIP 内已包含经过校验的插件。
+
+以下命令从新检出的仓库根目录开始执行。
 
 ```powershell
 ./build.ps1 -Qt "C:\Qt\6.8.3\msvc2022_64" -Tests
+python windows/package.py
+Set-Location build
+7z a -tzip -mx=5 GiftiaToolbox-0.1.0-Windows-x64.zip GiftiaToolbox
 ```
 
-默认 Qt 路径是仓库内的 `build/Qt`。构建工具将 `assets/logo.svg` 渲染成多分辨率 Gt 图标并嵌入 exe。构建脚本将 Qt 动态库和平台、图像插件复制到仓库内，保留 assets 目录即可运行 GUI。运行时需要可用的 Microsoft Visual C++ x64 运行库。推荐安装思源黑体 CN。字体缺失时依次尝试其他思源黑体、Noto Sans SC 和微软雅黑 UI。
-
-## 运行目录
-
-推荐将本项目放在已有的小丸工具箱目录下，与原程序并存。根目录可使用以下结构。
-
-```text
-小丸工具箱/
-  xiaowan.exe.Config
-  app.config
-  preset.xml
-  tools/
-    x264_64-8bit.exe
-    x264_64-10bit.exe
-    x265_64-8bit[gcc].exe
-    neroAacEnc.exe
-    x64/MediaInfo.dll
-    ffmpeg.exe
-    avs4x26x.exe
-    AviSynth.dll
-    avs/plugins/...
-  GiftiaToolbox/
-    GiftiaToolbox.exe
-    assets/
-    ffmpeg.exe
-    ffprobe.exe
-    AviSynth.dll
-    ffms2.dll
-    NVEnc/NVEncC64.exe
-    encoders/Patman/x264.exe
-```
-
-- 父目录中的 `tools` 供原版编码器、MediaInfo、Nero AAC 与 32 位 AVS 使用。x264 / x265 按文件名枚举。保留原文件名，避免覆盖已有工具。配置和 preset.xml 只读。
-- [FFmpeg Windows 构建](https://ffmpeg.org/download.html) 使用 [Gyan 完整静态版](https://www.gyan.dev/ffmpeg/builds/)，把 bin 下的 ffmpeg.exe 和 ffprobe.exe 放在程序旁。可在设置中启用每周更新。更新器使用 Windows curl 和 Program Files 下的 7-Zip，校验发布方提供的 SHA-256、程序版本和编码能力，并用空白 AVS 试读。通过后将版本写入 runtime/active.txt，下次启动使用。恢复基线会切回程序旁的工具。旧版 32 位工具不参与更新。已在 FFmpeg 9.1 验证转码及 AVS 试读，读取 AVS 时显式指定 `-f avisynth`。
-- [AviSynth+](https://github.com/AviSynth/AviSynthPlus/releases) 选 filesonly 的 x64 AviSynth.dll。[FFMS2](https://github.com/FFMS/ffms2/releases) 选 x64 ffms2.dll。开发环境使用 AviSynth+ 3.7.6 和 FFMS2 5.0。
-- [rigaya NVEncC](https://github.com/rigaya/NVEnc/releases) 下载 x64 压缩包，全部解到 NVEnc 目录。使用支持目标格式的 NVIDIA 显卡和驱动。已测试 9.45，选项会随已安装版本更新。
-- [Patman x264 改进版](https://github.com/Patman86/x264-Mod-by-Patman/releases/tag/0.165.3223%2B44) 使用 x64 GCC 16.1.0 构建，解到 encoders/Patman。一个程序同时支持 8-bit 和 10-bit。在测试机上同版本 Clang 构建直接输出 MP4 时异常退出，因此使用 GCC 构建。
-- PR 实时输入还需要 [DebugMode FrameServer](https://www.debugmode.com/frameserver.html)。安装后检查 Adobe 共用 MediaCore 目录下的 dfscPremiereOut.prm 和系统视频编解码器。实际版本兼容性需要用目标 PR 和时间线确认。
+脚本仅向新的 `build/GiftiaToolbox` 目录打包。若上次产物仍在，请换用新的构建目录或先备份移动原目录。依赖的下载地址和 SHA-256 在 [windows/package.py](../windows/package.py)。仓库只保存源码和构建描述。
 
 ## 自检
 
-完整测试依赖上述运行时，并且需要 Python 3。测试在 build 下生成合成媒体和临时报告。无需用户素材。
+完整步骤见工作流。测试在发行目录的临时副本上运行，将 GiftiaSmoke.exe 和 tests 复制到副本内，创建空的 build 目录，依次运行下列命令。
 
 ```powershell
 ./GiftiaSmoke.exe
-python tests/regression.py
-python tests/media.py
-python tests/integration.py --gpu
+python tests/media.py --portable
+python tests/xyfilter.py --portable
+python tests/regression.py --portable
+python tests/integration.py --portable
+python tests/portable.py --portable
 ```
 
-没有 NVIDIA 设备时，集成测试可去掉 `--gpu`。原生冒烟测试覆盖主题切换、开始前负载警告、独立窗口与内嵌管理、子进程暂停和恢复、异常退出清理、控制台终止与回滚、日志时间戳、失败弹窗、主页面预设、文件命名与覆盖确认、已有文件保护、队列单项与全局设置、超时、取消、预设交换和选项枚举。媒体测试检查 VFR、扫描方式、场序和 10-bit。集成测试用普通 RGB32 AVI 模拟帧服务器的输入格式，不替代 PR 实际时间线验收。
+有合适 NVIDIA 硬件和驱动时可在 integration.py 与 xyfilter.py 命令后追加 `--gpu`。模拟 AVI 不能替代真实 PR 时间线验收。
 
 ## 本地数据
 
-GUI 参数保存到 preferences.json，用户预设保存在 presets.json。应用设置由 Qt QSettings 保存。GUI 压制日志按日期写入本机 `log/压制日志/YYYY-MM-DD/`，更新日志为 `log/ffmpeg-update.txt`。命令行测试报告保留在测试文件旁。测试、运行库、编码工具、媒体、配置和日志均不纳入 Git。
+GUI 参数保存在 preferences.json，预设在 presets.json，主题、兼容模式和更新偏好在 config/settings.ini。可选每周更新从 Gyan 下载 FFmpeg，核对 SHA-256、版本、编码能力和 AVS 试读，验证成功才切换，重启生效。程序日志在 `log/压制日志/YYYY-MM-DD/`，更新日志在 `log/ffmpeg-update.txt`。
 
 ## AVS 字幕滤镜
 
-默认的 FFmpeg 字幕功能无需额外 DLL。使用 xy-VSFilter 时，在设置中选择 AviSynth+ x64，按下表把上游 x64 目录里的 VSFilter.dll 放到程序旁对应的子目录，保留随附许可。无需运行注册脚本。两版独立安装，可只装需要的版本。
+默认的 FFmpeg 字幕功能无需额外 DLL。独立包已包含以下两版插件，无需运行注册脚本。使用 xy-VSFilter 时，在设置中选择 AviSynth+ x64。手动构建时请核对插件路径、哈希并保留随附许可。
 
 |版本|相对程序目录的路径|DLL 的 SHA-256|
 |---|---|---|
