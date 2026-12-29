@@ -1,6 +1,14 @@
 # Giftia 工具箱
 
-**GiftiaToolbox** 是一款面向 Windows 的视频编码工具 GUI，也是基于小丸工具箱工作流重新设计的非官方更新版。界面与任务调度用 C++20 和 Qt 6 重新实现。它保留了小丸的 x264 参数、AVS 脚本桥接和 FFmpeg 常用工具，引入 rigaya NVEncC 显卡高速编码，支持直接合成字幕。
+**GiftiaToolbox** 是基于小丸工具箱工作流重新设计的非官方视频压制工具。仓库包含 Windows 版和 macOS 版。
+
+**[下载 macOS 版 DMG](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/macos-v0.1.0)** · Apple 芯片，macOS 14 及以上。0.1.0 为预发布版，采用临时签名，尚未经 Apple 公证。
+
+Mac 版使用原生 SwiftUI 界面，支持 x264、x265、VideoToolbox 解码、烧录字幕与批量压制。详见[安装、使用与构建说明](docs/macos.md)。
+
+## Windows 版
+
+Windows 版的界面与任务调度使用 C++20 和 Qt 6。它保留了小丸的 x264 参数、AVS 脚本桥接和 FFmpeg 常用工具，引入 rigaya NVEncC 显卡高速编码，支持直接合成字幕。
 
 ![Giftia 工具箱主界面](docs/main.png)
 

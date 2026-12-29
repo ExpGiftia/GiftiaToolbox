@@ -10,3 +10,6 @@
 **/__pycache__/
 *.log
 *.user
+
+!/macos/
+/macos/build/
