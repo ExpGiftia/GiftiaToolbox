@@ -14,7 +14,7 @@ class TaskRun final : public QObject {
     LoadPlan plan;
     QHash<int, QVariantMap> successes, earlier;
     QStringList fileState;
-    QString title, stage = "正在准备", errors, output;
+    QString title, stage = uiText("正在准备"), errors, output;
     int good = 0, bad = 0, percent = 0;
     bool finished = false;
     QPointer<QDialog> floating;
@@ -22,9 +22,9 @@ class TaskRun final : public QObject {
         : QObject(qApp), files(sources), cfg(options), plan(load) {
         title = QFileInfo(files.first()).fileName();
         if (files.size() > 1)
-            title += " 等 " + num(files.size()) + " 个文件";
+            title += uiText(" 等 ") + num(files.size()) + uiText(" 个文件");
         for (int i = 0; i < files.size(); i++)
-            fileState << "等待";
+            fileState << uiText("等待");
         all.prepend(this);
     }
     static int running() {
@@ -66,9 +66,9 @@ class TaskRun final : public QObject {
         if (finished)
             return stage;
         if (ctl.stop)
-            return "正在终止…";
+            return uiText("正在终止…");
         if (ctl.hold)
-            return ctl.running > ctl.paused.load() ? "正在暂停…" : "已暂停";
+            return ctl.running > ctl.paused.load() ? uiText("正在暂停…") : uiText("已暂停");
         return num(good + bad) + " / " + num(plan.count) + "    ·    " + stage + "    " + num(percent) + "%";
     }
     QString logFile;
@@ -85,10 +85,10 @@ class TaskRun final : public QObject {
         errorWindow = d;
         d->setWindowIcon(QIcon(picture("logo", {64, 64})));
         d->setAttribute(Qt::WA_DeleteOnClose);
-        d->setWindowTitle("Giftia 工具箱  ·  压制失败");
+        d->setWindowTitle(uiText("Giftia 工具箱  ·  压制失败"));
         d->setMinimumWidth(510);
         auto l = col(d, 20, 12);
-        l->addWidget(label("压制失败", "h2"));
+        l->addWidget(label(uiText("压制失败"), "h2"));
         auto scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
         scroll->setFixedHeight(84);
@@ -98,11 +98,11 @@ class TaskRun final : public QObject {
         errorSummary->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         scroll->setWidget(errorSummary);
         l->addWidget(scroll);
-        l->addWidget(label("批次结束后，可在任务管理中将未完成项退回队列。", "muted"));
+        l->addWidget(label(uiText("批次结束后，可在任务管理中将未完成项退回队列。"), "muted"));
         bool saved = !logError && QFileInfo(logFile).size() > 0;
         auto help =
-            label(saved ? "寻求帮助时，请附上本次压制日志和报错截图。分享前请检查并遮挡私人路径等敏感信息。"
-                        : "日志写入失败，请检查磁盘空间和 log 目录权限。寻求帮助时，请附上报错截图。",
+            label(saved ? uiText("寻求帮助时，请附上本次压制日志和报错截图。分享前请检查并遮挡私人路径等敏感信息。")
+                        : uiText("日志写入失败，请检查磁盘空间和 log 目录权限。寻求帮助时，请附上报错截图。"),
                   "tip");
         l->addWidget(help);
         if (saved) {
@@ -114,16 +114,16 @@ class TaskRun final : public QObject {
         auto actions = row();
         l->addLayout(actions);
         if (saved) {
-            actions->addWidget(button("打开日志", "file", "soft", [path = logFile] { openPath(path); }));
-            actions->addWidget(button("定位文件", "folder-open", "", [path = logFile] {
+            actions->addWidget(button(uiText("打开日志"), "file", "soft", [path = logFile] { openPath(path); }));
+            actions->addWidget(button(uiText("定位文件"), "folder-open", "", [path = logFile] {
                 auto exe = qEnvironmentVariable("SystemRoot") + "/explorer.exe";
                 if (!QProcess::startDetached(exe, {"/select,", native(path)}))
                     openPath(QFileInfo(path).absolutePath());
             }));
         } else
-            actions->addWidget(button("查看控制台", "terminal", "soft", [this] { openConsole(); }));
+            actions->addWidget(button(uiText("查看控制台"), "terminal", "soft", [this] { openConsole(); }));
         actions->addStretch();
-        actions->addWidget(button("知道了", "check", "primary", [d] { d->close(); }));
+        actions->addWidget(button(uiText("知道了"), "check", "primary", [d] { d->close(); }));
         d->show();
         d->raise();
         d->activateWindow();
@@ -140,9 +140,9 @@ class TaskRun final : public QObject {
             for (const auto &j : expand(files[i], rowOptions(cfg, i)))
                 keys.insert(identity(j));
         record("Giftia Toolbox  ·  " + QSysInfo::prettyProductName() + "  ·  " + CpuInfo().model);
-        record("FFmpeg " + (activeVersion().isEmpty() ? QString("本地基线") : activeVersion()) + "  ·  " +
-               num(plan.count) + " 项  ·  " + num(plan.lanes) + " 路");
-        record("准备开始  ·  " + title);
+        record("FFmpeg " + (activeVersion().isEmpty() ? QString(uiText("本地基线")) : activeVersion()) + "  ·  " +
+               num(plan.count) + uiText(" 项  ·  ") + num(plan.lanes) + uiText(" 路"));
+        record(uiText("准备开始  ·  ") + title);
         auto thread = QThread::create([this, log] {
             Dispatch hooks;
             hooks.begin = [this](int lanes, int count) {
@@ -172,12 +172,12 @@ class TaskRun final : public QObject {
                             ++good;
                             successes[i][encoder] = result;
                             output = result;
-                            fileState[i] = "已完成 " + num(successes[i].size()) + " 项";
+                            fileState[i] = uiText("已完成 ") + num(successes[i].size()) + uiText(" 项");
                         } else if (!ctl.stop) {
                             ++bad;
                             record(result);
                             errors += QFileInfo(files[i]).fileName() + "    " + friendlyError(result) + "\n";
-                            fileState[i] = "失败，待重试";
+                            fileState[i] = uiText("失败，待重试");
                             reportError();
                         }
                     },
@@ -189,15 +189,15 @@ class TaskRun final : public QObject {
             finished = true;
             if (!ctl.stop)
                 percent = 100;
-            stage = (ctl.stop ? QString("已取消   ·   ") : QString()) + "完成 " + num(good) +
-                    " 项   ·   失败 " + num(bad) + " 项";
+            stage = (ctl.stop ? QString(uiText("已取消   ·   ")) : QString()) + uiText("完成 ") + num(good) +
+                    uiText(" 项   ·   失败 ") + num(bad) + uiText(" 项");
             record(stage);
             for (int i = 0; i < files.size(); i++)
                 if (incomplete(i))
-                    fileState[i] = ctl.stop ? "已取消，待重试" : "失败，待重试";
+                    fileState[i] = ctl.stop ? uiText("已取消，待重试") : uiText("失败，待重试");
             if (logError && errors.isEmpty()) {
-                auto msg = new QMessageBox(QMessageBox::Warning, "压制日志写入失败",
-                                           "请检查压制日志目录权限和磁盘空间。最近输出可在控制台查看。",
+                auto msg = new QMessageBox(QMessageBox::Warning, uiText("压制日志写入失败"),
+                                           uiText("请检查压制日志目录权限和磁盘空间。最近输出可在控制台查看。"),
                                            QMessageBox::Ok);
                 msg->setAttribute(Qt::WA_DeleteOnClose);
                 msg->show();
@@ -222,36 +222,36 @@ class TaskRun final : public QObject {
         if (finished || ctl.stop)
             return;
         if (ctl.hold && overload(qMin(plan.lanes, plan.count - good - bad), plan.limit, plan.gpu) &&
-            QMessageBox::warning(parent, "并行负载偏高",
-                                 "继续后可能使系统过载。建议先暂停其他任务，仍要继续吗？",
+            QMessageBox::warning(parent, uiText("并行负载偏高"),
+                                 uiText("继续后可能使系统过载。建议先暂停其他任务，仍要继续吗？"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
         ctl.hold = !ctl.hold;
-        record(ctl.hold ? "已请求暂停" : "继续压制");
+        record(ctl.hold ? uiText("已请求暂停") : uiText("继续压制"));
     }
     void cancel(QWidget *parent) {
         if (finished || ctl.stop)
             return;
-        if (QMessageBox::question(parent, "终止任务", "终止本批次的运行与等待项？已完成的文件会保留。",
+        if (QMessageBox::question(parent, uiText("终止任务"), uiText("终止本批次的运行与等待项？已完成的文件会保留。"),
                                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes ||
             finished)
             return;
-        record("已请求终止");
+        record(uiText("已请求终止"));
         ctl.stop = true;
         ctl.hold = false;
     }
     QString friendlyError(QString e) {
         auto has = [&](QString s) { return e.contains(s, Qt::CaseInsensitive); };
-        if (has("timeout") || has("超时"))
-            return "任务超时，已停止相关进程。请检查源文件、帧服务器或磁盘。";
+        if (has("timeout") || has(uiText("超时")))
+            return uiText("任务超时，已停止相关进程。请检查源文件、帧服务器或磁盘。");
         if (has("unknown option") || has("invalid argument") || has("unrecognized"))
-            return "参数不兼容，请检查所选编码器与附加参数。";
+            return uiText("参数不兼容，请检查所选编码器与附加参数。");
         if (has("avisynth") || has("avisource"))
-            return "AVS 读取失败，请检查帧服务器、脚本、插件位数和文件路径。";
+            return uiText("AVS 读取失败，请检查帧服务器、脚本、插件位数和文件路径。");
         if (has("nvenc") || has("cuda"))
-            return "显卡编码失败，请检查驱动、硬件能力和 NVEncC 参数。";
+            return uiText("显卡编码失败，请检查驱动、硬件能力和 NVEncC 参数。");
         if (has("space"))
-            return "请检查磁盘空间。";
+            return uiText("请检查磁盘空间。");
         return e.section('\n', 0, 0).left(175);
     }
     // Keep a bounded tail even when the optional console is closed.
@@ -301,13 +301,13 @@ class TaskRun final : public QObject {
         auto d = new QDialog(nullptr, Qt::Window);
         console = d;
         d->setAttribute(Qt::WA_DeleteOnClose);
-        d->setWindowTitle("Giftia 工具箱  ·  编码控制台  ·  " + title);
+        d->setWindowTitle(uiText("Giftia 工具箱  ·  编码控制台  ·  ") + title);
         d->setWindowIcon(QIcon(picture("logo", {64, 64})));
         d->resize(QSize(840, 500).boundedTo(d->screen()->availableGeometry().size() - QSize(36, 58)));
         auto l = col(d, 16, 12);
         auto top = row();
         l->addLayout(top);
-        top->addWidget(label("编码控制台", "h2"));
+        top->addWidget(label(uiText("编码控制台"), "h2"));
         top->addStretch();
         auto state = label(summary(), "accent");
         top->addWidget(state);
@@ -323,10 +323,10 @@ class TaskRun final : public QObject {
         l->addWidget(bar);
         auto bottom = row();
         l->addLayout(bottom);
-        auto follow = new QCheckBox("自动滚动");
+        auto follow = new QCheckBox(uiText("自动滚动"));
         follow->setChecked(true);
         bottom->addWidget(follow);
-        bottom->addWidget(button("复制", "copy", "flat", [outputView] {
+        bottom->addWidget(button(uiText("复制"), "copy", "flat", [outputView] {
             auto cur = outputView->textCursor();
             if (cur.hasSelection())
                 outputView->copy();
@@ -334,15 +334,15 @@ class TaskRun final : public QObject {
                 QApplication::clipboard()->setText(outputView->toPlainText());
         }));
         bottom->addStretch();
-        bottom->addWidget(button("日志", "file", "flat", [this] {
+        bottom->addWidget(button(uiText("日志"), "file", "flat", [this] {
             if (QFileInfo::exists(logFile))
                 openPath(logFile);
         }));
-        auto pause = button("暂停", "pause", "soft", [this, d] { pauseOrResume(d); });
-        auto stop = button("终止", "square", "", [this, d] { cancel(d); });
+        auto pause = button(uiText("暂停"), "pause", "soft", [this, d] { pauseOrResume(d); });
+        auto stop = button(uiText("终止"), "square", "", [this, d] { cancel(d); });
         bottom->addWidget(pause);
         bottom->addWidget(stop);
-        bottom->addWidget(button("关闭", "", "", [d] { d->close(); }));
+        bottom->addWidget(button(uiText("关闭"), "", "", [d] { d->close(); }));
         auto timer = new QTimer(d);
         auto refresh = [=, this, cursor = qint64(0)]() mutable {
             QStringList added;
@@ -362,7 +362,7 @@ class TaskRun final : public QObject {
             }
             state->setText(summary());
             bar->setValue(percent);
-            pause->setText(ctl.hold ? "继续" : "暂停");
+            pause->setText(ctl.hold ? uiText("继续") : uiText("暂停"));
             pause->setEnabled(!finished && !ctl.stop);
             stop->setEnabled(!finished && !ctl.stop);
         };
@@ -380,7 +380,7 @@ class TaskRun final : public QObject {
         }
         auto d = new QDialog(nullptr, Qt::Window);
         d->setAttribute(Qt::WA_DeleteOnClose);
-        d->setWindowTitle("Giftia 工具箱  ·  " + title);
+        d->setWindowTitle(uiText("Giftia 工具箱  ·  ") + title);
         d->setWindowIcon(host->windowIcon());
         d->resize(710, 236);
         auto box = col(d, 12);
@@ -398,7 +398,7 @@ class TaskRun final : public QObject {
         name->setToolTip(title);
         header->addWidget(name);
         header->addStretch();
-        header->addWidget(label(num(plan.lanes) + " 路  ·  " + num(plan.count) + " 项", "badge"));
+        header->addWidget(label(num(plan.lanes) + uiText(" 路  ·  ") + num(plan.count) + uiText(" 项"), "badge"));
         auto state = label(summary(), "accent");
         l->addWidget(state);
         auto progress = new QProgressBar;
@@ -413,32 +413,32 @@ class TaskRun final : public QObject {
         details->hide();
         auto actions = row();
         l->addLayout(actions);
-        auto show = button("明细", "list", "flat", [details] { details->setVisible(!details->isVisible()); });
+        auto show = button(uiText("明细"), "list", "flat", [details] { details->setVisible(!details->isVisible()); });
         actions->addWidget(show);
-        actions->addWidget(button("控制台", "terminal", "flat", [this] { openConsole(); }));
-        auto folder = button("目录", "folder-open", "flat", [this] {
+        actions->addWidget(button(uiText("控制台"), "terminal", "flat", [this] { openConsole(); }));
+        auto folder = button(uiText("目录"), "folder-open", "flat", [this] {
             if (!output.isEmpty())
                 openPath(QFileInfo(output).absolutePath());
         });
         actions->addWidget(folder);
         actions->addStretch();
-        auto back = button("退回队列", "list-restart", "soft", retry);
+        auto back = button(uiText("退回队列"), "list-restart", "soft", retry);
         if (separate)
             back->hide();
         actions->addWidget(back);
-        auto pause = button("暂停", "pause", "soft", [=, this] { pauseOrResume(host); });
+        auto pause = button(uiText("暂停"), "pause", "soft", [=, this] { pauseOrResume(host); });
         actions->addWidget(pause);
-        auto stop = button("终止", "square", "", [=, this] { cancel(host); });
+        auto stop = button(uiText("终止"), "square", "", [=, this] { cancel(host); });
         actions->addWidget(stop);
         QPushButton *split = nullptr;
         if (!separate) {
-            split = button("分离窗口", "external-link", "", [=, this] {
+            split = button(uiText("分离窗口"), "external-link", "", [=, this] {
                 if (!finished || floating)
                     openProgress(host, manage);
             });
             actions->addWidget(split);
         } else {
-            actions->addWidget(button("回到主界面", "layers", "", [this] {
+            actions->addWidget(button(uiText("回到主界面"), "layers", "", [this] {
                 if (floating)
                     floating->close();
             }));
@@ -446,11 +446,11 @@ class TaskRun final : public QObject {
         auto refresh = [=, this] {
             if (split) {
                 split->setVisible(!finished || bool(floating));
-                split->setText(floating ? "显示窗口" : "分离窗口");
+                split->setText(floating ? uiText("显示窗口") : uiText("分离窗口"));
             }
             state->setText(summary());
             progress->setValue(percent);
-            pause->setText(ctl.hold ? "继续" : "暂停");
+            pause->setText(ctl.hold ? uiText("继续") : uiText("暂停"));
             pause->setVisible(!finished);
             stop->setVisible(!finished);
             pause->setEnabled(!ctl.stop);
@@ -494,14 +494,14 @@ inline LoadPlan estimate(const Args &files, const QJsonArray &snapshots, const I
 }
 inline bool confirmLaunch(QWidget *owner, LoadPlan plan, QString name, bool &separate, Action manage) {
     QDialog d(owner);
-    d.setWindowTitle("开始前确认");
+    d.setWindowTitle(uiText("开始前确认"));
     d.setMinimumWidth(490);
     auto l = col(&d, 22, 14);
-    l->addWidget(label("确认开始任务", "h2"));
+    l->addWidget(label(uiText("确认开始任务"), "h2"));
     l->addWidget(label(d.fontMetrics().elidedText(name, Qt::ElideMiddle, 415)));
     l->addWidget(rule());
-    l->addWidget(label("本次 " + num(plan.count) + " 项    ·    并行 " + num(plan.lanes) + " 路    ·    " +
-                           (plan.live              ? "PR 帧服务器"
+    l->addWidget(label(uiText("本次 ") + num(plan.count) + uiText(" 项    ·    并行 ") + num(plan.lanes) + uiText(" 路    ·    ") +
+                           (plan.live              ? uiText("PR 帧服务器")
                             : plan.gpu && plan.cpu ? "CPU + NVEnc"
                             : plan.gpu             ? "NVEnc"
                             : plan.cpu             ? "CPU"
@@ -509,23 +509,23 @@ inline bool confirmLaunch(QWidget *owner, LoadPlan plan, QString name, bool &sep
                        "accent"));
     auto load = label("");
     l->addWidget(load);
-    auto warning = label("并行任务过多可能导致系统卡顿或过载。请考虑先暂停已运行的任务，或降低并行数。暂停不会"
-                         "释放全部内存和显存。",
+    auto warning = label(uiText("并行任务过多可能导致系统卡顿或过载。请考虑先暂停已运行的任务，或降低并行数。暂停不会") +
+                         uiText("释放全部内存和显存。"),
                          "tip");
     warning->setStyleSheet(dark ? "color:#ffd096;background:#4a3424;" : "color:#90480b;background:#fff1dd;");
     l->addWidget(warning);
-    auto split = new QCheckBox("分离到独立进度窗口");
+    auto split = new QCheckBox(uiText("分离到独立进度窗口"));
     split->setChecked(separate);
     l->addWidget(split);
-    l->addWidget(label("所有任务始终可在主界面「任务管理」中查看和控制。", "muted"));
+    l->addWidget(label(uiText("所有任务始终可在主界面「任务管理」中查看和控制。"), "muted"));
     auto r = row();
     l->addLayout(r);
-    auto review = button("管理已有任务", "list", "flat", [&] { d.done(2); });
+    auto review = button(uiText("管理已有任务"), "list", "flat", [&] { d.done(2); });
     r->addWidget(review);
     r->addStretch();
-    auto cancel = button("取消", "", "", [&] { d.reject(); });
+    auto cancel = button(uiText("取消"), "", "", [&] { d.reject(); });
     r->addWidget(cancel);
-    auto start = button("确认开始", "play", "primary", [&] { d.accept(); });
+    auto start = button(uiText("确认开始"), "play", "primary", [&] { d.accept(); });
     r->addWidget(start);
     auto update = [&] {
         int limit = plan.limit, occupied = TaskRun::reserved();
@@ -536,11 +536,11 @@ inline bool confirmLaunch(QWidget *owner, LoadPlan plan, QString name, bool &sep
                 dualGpu |= plan.gpu && other->plan.gpu;
             }
         auto over = occupied + plan.lanes > limit || dualGpu;
-        load->setText("正在运行 " + num(TaskRun::running()) + " 项    ·    启动后最多 " +
-                      num(occupied + plan.lanes) + " 路    ·    建议不超过 " + num(limit) + " 路");
+        load->setText(uiText("正在运行 ") + num(TaskRun::running()) + uiText(" 项    ·    启动后最多 ") +
+                      num(occupied + plan.lanes) + uiText(" 路    ·    建议不超过 ") + num(limit) + uiText(" 路"));
         review->setVisible(TaskRun::active() > 0);
         warning->setVisible(over);
-        start->setText(over ? "仍然开始" : "确认开始");
+        start->setText(over ? uiText("仍然开始") : uiText("确认开始"));
         cancel->setDefault(true);
     };
     QTimer timer;

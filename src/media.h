@@ -25,14 +25,14 @@ inline bool syncRisk(const Json &r) {
     return lo > 0 && hi - lo > 1.00000001;
 }
 inline QString riskMessage(const Json &r) {
-    return "可变帧率 " + r["FrameRate_Minimum"].toString() + "–" + r["FrameRate_Maximum"].toString() +
-           " fps，差值超过 1 fps，存在音画不同步风险。推荐先转 CFR。";
+    return uiText("可变帧率 ") + r["FrameRate_Minimum"].toString() + "–" + r["FrameRate_Maximum"].toString() +
+           uiText(" fps，差值超过 1 fps，存在音画不同步风险。推荐先转 CFR。");
 }
 // Keep the original MediaInfo parser outside of the GUI process. Never evaluate AVS on import.
 inline Json mediaReport(QString path) {
     Json data;
     if (isScript(path))
-        return {{"note", "仅执行任务时加载 AVS，导入时不会运行脚本。"}};
+        return {{"note", uiText("仅执行任务时加载 AVS，导入时不会运行脚本。")}};
     QLibrary lib(tool("x64/MediaInfo.dll"));
     using NewFn = void *(__stdcall *)();
     using DeleteFn = void(__stdcall *)(void *);
@@ -69,7 +69,7 @@ inline Json mediaReport(QString path) {
     if (suffix(path) == "avi") {
         QFile f(path);
         if (f.open(QFile::ReadOnly) && f.read(16384).toUpper().contains("DFSC")) {
-            data["note"] = "实时标记文件。实际帧信息以 Premiere 序列和 AVS 读取结果为准。";
+            data["note"] = uiText("实时标记文件。实际帧信息以 Premiere 序列和 AVS 读取结果为准。");
             return data;
         }
     }
@@ -91,10 +91,10 @@ inline Json mediaReport(QString path) {
             if (v["sample_rate"].isString())
                 parts << v["sample_rate"].toString() + " Hz";
             if (v["channels"].isDouble())
-                parts << num(v["channels"].toInt()) + " 声道";
+                parts << num(v["channels"].toInt()) + uiText(" 声道");
             if (language != "und" && !language.isEmpty())
                 parts << language;
-            tracks.append((v["codec_type"] == "audio" ? QString("音频  ") : QString("字幕  ")) +
+            tracks.append((v["codec_type"] == "audio" ? QString(uiText("音频  ")) : QString(uiText("字幕  "))) +
                           parts.join("  ·  "));
         }
         if (video || v["codec_type"] != "video" || v["disposition"].toObject()["attached_pic"].toInt())
@@ -149,14 +149,14 @@ inline Json mediaReport(QString path) {
     QString transfer = fields["color_transfer"].toString();
     if (transfer == "smpte2084" || transfer == "arib-std-b67" || fields["color_primaries"] == "bt2020")
         data["note"] =
-            "检测到 HDR 或广色域。默认 AVS 链路面向 SDR Rec.709，请先完成色调映射或使用匹配的原生参数。";
+            uiText("检测到 HDR 或广色域。默认 AVS 链路面向 SDR Rec.709，请先完成色调映射或使用匹配的原生参数。");
     if (interlaced(data))
         data["note"] =
-            data["note"].toString() + "隔行素材在逐行屏幕可能出现梳齿或撕裂感。建议转逐行，CRT 可保留场序。";
+            data["note"].toString() + uiText("隔行素材在逐行屏幕可能出现梳齿或撕裂感。建议转逐行，CRT 可保留场序。");
     if (syncRisk(data))
         data["note"] = data["note"].toString() + riskMessage(data);
     if (data["sampled"].toBool())
-        data["note"] = data["note"].toString() + " 帧率范围来自前 90 秒采样。";
+        data["note"] = data["note"].toString() + uiText(" 帧率范围来自前 90 秒采样。");
     return data;
 }
 inline int emitReport(QString path) {
@@ -184,7 +184,7 @@ class Inspector : public QObject {
                 p->setProperty("handled", true);
                 auto data = QJsonDocument::fromJson(p->readAllStandardOutput()).object();
                 if (data.isEmpty())
-                    data["note"] = "无法读取媒体信息，解析失败或超时。";
+                    data["note"] = uiText("无法读取媒体信息，解析失败或超时。");
                 reports[path] = data;
                 scheduled.remove(path);
                 --active;

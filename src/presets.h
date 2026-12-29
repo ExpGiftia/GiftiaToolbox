@@ -74,7 +74,7 @@ inline QStringList choose(QWidget *owner, Json bank, QString title) {
     d.resize(500, 460);
     auto l = new QVBoxLayout(&d);
     l->setContentsMargins(18, 18, 18, 18);
-    auto all = new QCheckBox("全选");
+    auto all = new QCheckBox(uiText("全选"));
     l->addWidget(all);
     auto list = new QListWidget;
     l->addWidget(list, 1);
@@ -89,8 +89,8 @@ inline QStringList choose(QWidget *owner, Json bank, QString title) {
             list->item(i)->setCheckState(on ? Qt::Checked : Qt::Unchecked);
     });
     auto box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    box->button(QDialogButtonBox::Ok)->setText("确定");
-    box->button(QDialogButtonBox::Cancel)->setText("取消");
+    box->button(QDialogButtonBox::Ok)->setText(uiText("确定"));
+    box->button(QDialogButtonBox::Cancel)->setText(uiText("取消"));
     QObject::connect(box, &QDialogButtonBox::accepted, &d, &QDialog::accept);
     QObject::connect(box, &QDialogButtonBox::rejected, &d, &QDialog::reject);
     l->addWidget(box);

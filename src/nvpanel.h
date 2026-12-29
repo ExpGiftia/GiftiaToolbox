@@ -11,7 +11,7 @@ inline QString nvQuery(Args args) {
     if (!p.waitForFinished(12000)) {
         p.kill();
         p.waitForFinished();
-        return "查询超时";
+        return uiText("查询超时");
     }
     return QString::fromUtf8(p.readAll()).remove('\r');
 }
@@ -34,23 +34,23 @@ inline QMap<QString, QString> nvCatalog() {
 }
 inline bool nvPanel(QWidget *owner, Json &cfg) {
     QDialog d(owner);
-    d.setWindowTitle("rigaya NVEncC  ·  完整选项");
+    d.setWindowTitle(uiText("rigaya NVEncC  ·  完整选项"));
     d.resize(940, 685);
     auto root = new QVBoxLayout(&d);
     root->setContentsMargins(20, 20, 20, 20);
     root->setSpacing(12);
     const auto catalog = nvCatalog();
-    auto heading = new QLabel("NVEncC  /  " + QString::number(catalog.size()) + " 个选项");
+    auto heading = new QLabel("NVEncC  /  " + QString::number(catalog.size()) + uiText(" 个选项"));
     heading->setObjectName("h2");
     auto top = new QHBoxLayout;
     root->addLayout(top);
     top->addWidget(heading);
     top->addStretch();
     auto cat = new QComboBox;
-    cat->addItems({"全部功能", "视频处理 VPP", "音频与字幕", "色彩与 HDR", "设备与诊断", "其余选项"});
+    cat->addItems({uiText("全部功能"), uiText("视频处理 VPP"), uiText("音频与字幕"), uiText("色彩与 HDR"), uiText("设备与诊断"), uiText("其余选项")});
     top->addWidget(cat);
     auto search = new QLineEdit;
-    search->setPlaceholderText("搜索参数、说明或关键词");
+    search->setPlaceholderText(uiText("搜索参数、说明或关键词"));
     search->setClearButtonEnabled(true);
     top->addWidget(search, 1);
     auto center = new QHBoxLayout;
@@ -68,22 +68,22 @@ inline bool nvPanel(QWidget *owner, Json &cfg) {
     auto tools = new QHBoxLayout;
     right->addLayout(tools);
     auto value = new QLineEdit;
-    value->setPlaceholderText("参数值  ·  开关项留空，路径含空格请加双引号");
+    value->setPlaceholderText(uiText("参数值  ·  开关项留空，路径含空格请加双引号"));
     tools->addWidget(value, 1);
-    auto insert = new QPushButton("加入参数");
+    auto insert = new QPushButton(uiText("加入参数"));
     tools->addWidget(insert);
     auto parameters = new QPlainTextEdit(cfg["gpuExtra"].toString());
     parameters->setFixedHeight(105);
     root->addWidget(
-        new QLabel("附加参数  ·  可直接编辑或粘贴。需要完整控制码率、音轨和封装时，使用原生模式。"));
+        new QLabel(uiText("附加参数  ·  可直接编辑或粘贴。需要完整控制码率、音轨和封装时，使用原生模式。")));
     root->addWidget(parameters);
     auto bottom = new QHBoxLayout;
     root->addLayout(bottom);
-    auto raw = new QCheckBox("原生模式  ·  仅自动补齐输入、输出和 AVS 管道");
+    auto raw = new QCheckBox(uiText("原生模式  ·  仅自动补齐输入、输出和 AVS 管道"));
     raw->setChecked(cfg["rawNv"].toBool());
     bottom->addWidget(raw);
     bottom->addStretch();
-    auto cancel = new QPushButton("取消"), save = new QPushButton("应用参数");
+    auto cancel = new QPushButton(uiText("取消")), save = new QPushButton(uiText("应用参数"));
     save->setObjectName("primary");
     bottom->addWidget(cancel);
     bottom->addWidget(save);
@@ -112,10 +112,10 @@ inline bool nvPanel(QWidget *owner, Json &cfg) {
         return s.startsWith("--check-") || s == "--version" || s == "--help" || s == "--option-list";
     };
     QObject::connect(list, &QListWidget::currentTextChanged, &d, [&](QString k) {
-        help->setPlainText(catalog.value(k).trimmed().isEmpty() ? k + "\n请参阅当前版本的 NVEncC 选项文档。"
+        help->setPlainText(catalog.value(k).trimmed().isEmpty() ? k + uiText("\n请参阅当前版本的 NVEncC 选项文档。")
                                                                 : catalog.value(k).trimmed());
         value->clear();
-        insert->setText(diagnostic(k) ? "执行查询" : "加入参数");
+        insert->setText(diagnostic(k) ? uiText("执行查询") : uiText("加入参数"));
         insert->setEnabled(!k.isEmpty() && k != "--input" && k != "--output");
     });
     QObject::connect(search, &QLineEdit::textChanged, &d, filter);

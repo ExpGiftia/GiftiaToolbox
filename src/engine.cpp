@@ -77,12 +77,12 @@ Args encoders(QString prefix) {
 }
 QString Media::summary() const {
     if (!width)
-        return audio ? audioCodec.toUpper() + "  ·  音频" : "";
+        return audio ? audioCodec.toUpper() + uiText("  ·  音频") : "";
     return QString("%1 × %2    ·    %3 fps    ·    %4    ·    %5")
         .arg(width)
         .arg(height)
         .arg(fps, 0, 'g', 6)
-        .arg(codec.toUpper(), audio ? audioCodec.toUpper() : "无音轨");
+        .arg(codec.toUpper(), audio ? audioCodec.toUpper() : uiText("无音轨"));
 }
 QString Cmd::display() const {
     Args parts = {native(exe)};
@@ -154,12 +154,12 @@ Media inspect(QString file, Control &ctl) {
         if (ctl.stop || timer.elapsed() > 60000) {
             p.kill();
             p.waitForFinished();
-            throw QString(ctl.stop ? "已取消" : "媒体分析超时");
+            throw QString(ctl.stop ? uiText("已取消") : uiText("媒体分析超时"));
         }
     }
     auto m = parseProbe(p.readAllStandardOutput());
     require(!p.exitCode() && (m.width || m.audio),
-            "无法读取媒体 " + file + "\n" + QString::fromUtf8(p.readAllStandardError()));
+            uiText("无法读取媒体 ") + file + "\n" + QString::fromUtf8(p.readAllStandardError()));
     return m;
 }
 QList<Job> expand(QString input, Json o) {
@@ -211,7 +211,7 @@ static Args splitParams(QString s) {
     for (auto arg : a)
         require(!arg.startsWith("--output=") && arg != "--output" && arg != "-o" && arg != "-i-" &&
                     arg != "--input",
-                "输入和输出由工具箱管理，请删除手填的路径选项。");
+                uiText("输入和输出由工具箱管理，请删除手填的路径选项。"));
     return a;
 }
 static Cmd convert(Args a, QString exe = {}) {
@@ -265,7 +265,7 @@ QString namedOutput(const Job &j) {
         if (base.endsWith("." + ext, Qt::CaseInsensitive))
             base.chop(ext.size() + 1);
     }
-    require(!base.isEmpty() && !base.endsWith('.') && !base.endsWith(' '), "请输入有效文件名。");
+    require(!base.isEmpty() && !base.endsWith('.') && !base.endsWith(' '), uiText("请输入有效文件名。"));
     auto style = o["naming"].toString("detail");
     if (style == "classic")
         tag = encoder;
@@ -324,19 +324,19 @@ Plan prepare(Job j, Media m, QString temp) {
     QString result = native(p.tempOut);
     auto add = [&](QString title, Cmd cmd) { p.stages.append({title, {cmd}}); };
     if (op != "encode") {
-        require(!pr, "PR 帧服务器需要使用视频压制。");
-        require(!avsInput, "AVS 文件请使用视频压制模式。");
+        require(!pr, uiText("PR 帧服务器需要使用视频压制。"));
+        require(!avsInput, uiText("AVS 文件请使用视频压制模式。"));
         int abr = qMax(8, integer("abr"));
         Args a = {"-i", in};
         if (op == "mux" || op == "remux" || op == "trim" || op == "video") {
             if (op == "trim") {
-                require(o["end"].toDouble() > o["start"].toDouble(), "结束时间必须大于开始时间。");
+                require(o["end"].toDouble() > o["start"].toDouble(), uiText("结束时间必须大于开始时间。"));
                 a = {"-ss", QString::number(o["start"].toDouble()),
                      "-i",  in,
                      "-t",  QString::number(o["end"].toDouble() - o["start"].toDouble())};
             }
             if (op == "mux") {
-                require(QFileInfo::exists(external), "请选择外部音轨。");
+                require(QFileInfo::exists(external), uiText("请选择外部音轨。"));
                 a << "-i" << audioSrc;
             }
             a << "-map" << "0:v:0";
@@ -358,10 +358,10 @@ Plan prepare(Job j, Media m, QString temp) {
         else if (op == "frame")
             a << "-ss" << QString::number(o["start"].toDouble()) << "-frames:v" << "1" << "-update" << "1";
         else if (op == "poster" || op == "black") {
-            require(m.audio, "请选择音频或含音轨的媒体。");
+            require(m.audio, uiText("请选择音频或含音轨的媒体。"));
             if (op == "poster") {
                 auto image = readSetting(o, "poster");
-                require(QFileInfo::exists(image), "请选择封面图。");
+                require(QFileInfo::exists(image), uiText("请选择封面图。"));
                 a = {"-loop", "1", "-framerate", "1", "-i", native(image)};
             } else
                 a = {"-f", "lavfi", "-i", "color=black:s=1280x720:r=1"};
@@ -370,24 +370,24 @@ Plan prepare(Job j, Media m, QString temp) {
               << "-pix_fmt" << "yuv420p" << "-c:v" << "libx264" << "-crf" << (op == "poster" ? "24" : "51")
               << "-c:a" << "aac" << "-b:a" << num(abr) + "k" << "-shortest";
         } else
-            throw QString("未知工具");
+            throw QString(uiText("未知工具"));
         add("FFmpeg", convert(a << result));
         return p;
     }
-    require(m.width || avs, "素材缺少视频流。");
-    require(gpu || encoders(hevc ? "x265" : "x264").contains(j.encoder), "找不到编码器 " + j.encoder);
+    require(m.width || avs, uiText("素材缺少视频流。"));
+    require(gpu || encoders(hevc ? "x265" : "x264").contains(j.encoder), uiText("找不到编码器 ") + j.encoder);
     if (!external.isEmpty())
-        require(QFileInfo::exists(external), "外部音轨不存在。");
+        require(QFileInfo::exists(external), uiText("外部音轨不存在。"));
     bool keep = str("scan") == "keep" && o["interlaced"].toBool();
     bool deint = str("scan") == "deint" && o["interlaced"].toBool();
     QString order = o["bottom"].toBool() ? "bff" : "tff";
-    require(!keep || (!gpu && !hevc), "保留隔行场序请使用 x264，或选择转为逐行。");
+    require(!keep || (!gpu && !hevc), uiText("保留隔行场序请使用 x264，或选择转为逐行。"));
     bool preCfr = o["preCfr"].toBool();
     QString cfrTarget;
     if (preCfr) {
-        require(!keep, "保留隔行场序时请关闭 CFR 预转换。");
+        require(!keep, uiText("保留隔行场序时请关闭 CFR 预转换。"));
         require(!pr && !avsInput && !paste,
-                "固定帧率预转换适用于普通视频与自动搭桥。实时 PR 或完整脚本请用输出帧率设置。");
+                uiText("固定帧率预转换适用于普通视频与自动搭桥。实时 PR 或完整脚本请用输出帧率设置。"));
         QString target = str("cfrRate");
         if (target.isEmpty() || target == "auto") {
             double fps = o["peakFps"].toDouble();
@@ -404,9 +404,9 @@ Plan prepare(Job j, Media m, QString temp) {
                 }
             }
         }
-        require(ratio(target) > 0 && ratio(target) <= 1000, "无效的 CFR 帧率");
+        require(ratio(target) > 0 && ratio(target) <= 1000, uiText("无效的 CFR 帧率"));
         auto cfr = native(temp + "/cfr.mkv");
-        add("CFR 无损预转换",
+        add(uiText("CFR 无损预转换"),
             convert({"-i",
                      in,
                      "-map",
@@ -453,22 +453,22 @@ Plan prepare(Job j, Media m, QString temp) {
     } else if (str("subMode") != "manual")
         sub.clear();
     else
-        require(QFileInfo::exists(sub), "请选择存在的字幕文件。");
+        require(QFileInfo::exists(sub), uiText("请选择存在的字幕文件。"));
 
     bool xy = !sub.isEmpty() && renderer != "ffmpeg";
     if (!sub.isEmpty()) {
-        require(!keep, "保留隔行时请关闭字幕烧录。");
+        require(!keep, uiText("保留隔行时请关闭字幕烧录。"));
         require(dvd ? suffix(sub) == "idx" : Args{"ass", "ssa", "srt"}.contains(suffix(sub)),
-                dvd ? "VobSub 请选择 DVD 字幕索引 .idx，并将同名 .sub 放在旁边。"
-                    : "文本字幕请使用 ASS、SSA、SRT。DVD 字幕请选择 VobSub。");
+                dvd ? uiText("VobSub 请选择 DVD 字幕索引 .idx，并将同名 .sub 放在旁边。")
+                    : uiText("文本字幕请使用 ASS、SSA、SRT。DVD 字幕请选择 VobSub。"));
         p.sub = sub;
         p.subFile = temp + "/captions." + suffix(sub);
         if (dvd)
-            require(QFileInfo::exists(sub.chopped(3) + "sub"), "缺少与 .idx 同名的 .sub 字幕文件。");
+            require(QFileInfo::exists(sub.chopped(3) + "sub"), uiText("缺少与 .idx 同名的 .sub 字幕文件。"));
     }
     if (xy) {
         require(modern,
-                "xy-VSFilter 需要在设置中选择 AviSynth+ x64。原版 32 位环境请使用 FFmpeg 或自定义 AVS。");
+                uiText("xy-VSFilter 需要在设置中选择 AviSynth+ x64。原版 32 位环境请使用 FFmpeg 或自定义 AVS。"));
         avs = true;
     }
     bool tenBridge = modern && j.encoder.contains("10bit") && avs && !pr && !paste && !avsInput &&
@@ -478,14 +478,14 @@ Plan prepare(Job j, Media m, QString temp) {
         if (paste || !avsInput) {
             auto plugin = native(tool("avs/plugins"));
             if (pr) {
-                require(suffix(input) == "avi", "请添加 Premiere 的 FrameServer 标记文件（.avi）。");
+                require(suffix(input) == "avi", uiText("请添加 Premiere 的 FrameServer 标记文件（.avi）。"));
                 p.script =
                     "AVISource(\"{input}\", audio=" + QString(o["prAudio"].toBool(true) ? "true" : "false") +
                     ", pixel_type=\"RGB32\", utf8=true)\nConvertToYV12(matrix=\"Rec709\", interlaced=false)\n" +
                     str("filter");
             } else if (paste) {
                 p.script = str("script").trimmed();
-                require(!p.script.isEmpty(), "请填写完整的 AVS 脚本。");
+                require(!p.script.isEmpty(), uiText("请填写完整的 AVS 脚本。"));
             } else {
                 bool ffms = modern || str("avsSource") == "ffms";
                 if (modern)
@@ -511,11 +511,14 @@ Plan prepare(Job j, Media m, QString temp) {
                                               {"classic", "TextSub"},
                                               {"libass", "TextSubLibass"},
                                               {"mod", "TextSubMod"},
+                                              {"vmoe", "TextSubMod"},
+                                              {"vmoeRGB", "TextSubMod"},
                                               {"vob", "VobSub"}};
-        require(names.contains(renderer), "无法识别字幕渲染器，请重新选择。");
-        const auto dll =
+        require(names.contains(renderer), uiText("无法识别字幕渲染器，请重新选择。"));
+        const bool vmoe = renderer.startsWith("vmoe");
+        const auto dll = vmoe ? home() + "/filters/vmoe/VSFilterMod.dll" :
             home() + "/filters/xy/" + (renderer == "stable" ? "stable" : "bbedd97") + "/VSFilter.dll";
-        require(QFileInfo::exists(dll), "找不到字幕滤镜 " + dll + "，请按构建说明安装或改用 FFmpeg。");
+        require(QFileInfo::exists(dll), uiText("找不到字幕滤镜 ") + dll + uiText("，请按构建说明安装或改用 FFmpeg。"));
         // Import isolates explicit Return statements in the source script.
         if (paste || avsInput) {
             if (paste)
@@ -523,8 +526,16 @@ Plan prepare(Job j, Media m, QString temp) {
             p.script = "Import(\"" + native(paste ? temp + "/user.avs" : input) + "\", utf8=true)\n";
             p.scriptFile = temp + "/input.avs";
         }
-        p.script += "\nLoadPlugin(\"" + native(dll) + "\", utf8=true)\n" + names.value(renderer) + "(last, file=\"" +
-                    native(p.subFile) + "\")\n";
+        p.script += "\nLoadPlugin(\"" + native(dll) + "\", utf8=true)\n";
+        if (renderer == "vmoeRGB")
+            p.script += "ConvertBits(8)\nConvertToRGB32(matrix=\"Rec709\")\n";
+        p.script += names.value(renderer) + "(last, file=\"" + native(p.subFile) + "\"";
+        if (vmoe)
+            p.script += ", utf8=true, accurate=true";
+        if (renderer == "vmoeRGB")
+            p.script += ", blend_video=true)\nConvertToYV12(matrix=\"Rec709\")\n";
+        else
+            p.script += ")\n";
     }
     QString source = avs ? native(p.scriptFile) : in;
     Args filters;
@@ -551,7 +562,7 @@ Plan prepare(Job j, Media m, QString temp) {
                            dim + ":(ow-iw)/2:(oh-ih)/2,setsar=1";
     } else if (size == "custom") {
         int w = integer("w"), h = integer("h");
-        require(w > 0 && h > 0 && !(w % 2) && !(h % 2), "请填写有效的偶数宽高。");
+        require(w > 0 && h > 0 && !(w % 2) && !(h % 2), uiText("请填写有效的偶数宽高。"));
         QString dim = num(w) + ":" + num(h);
         filters << "scale=" + dim +
                        ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,pad=" + dim +
@@ -559,7 +570,7 @@ Plan prepare(Job j, Media m, QString temp) {
     }
     if (!sub.isEmpty() && !xy)
         filters << "subtitles=captions." + suffix(sub);
-    require(!keep || filters.isEmpty(), "保留隔行时请关闭缩放、烧录字幕和帧率更改，避免破坏场序。");
+    require(!keep || filters.isEmpty(), uiText("保留隔行时请关闭缩放、烧录字幕和帧率更改，避免破坏场序。"));
     bool directAVS =
         !patman && avs && !modern && !gpu && !hevc && filters.isEmpty() && o["classic"].toBool(true);
     bool pipe = !directAVS && (avs || patman || hevc || !filters.isEmpty() || str("source") == "pipe");
@@ -634,7 +645,7 @@ Plan prepare(Job j, Media m, QString temp) {
                 exe = tool("avs4x26x.exe");
             }
             if (mode == "custom") {
-                require(!str("custom").trimmed().isEmpty(), "自定义参数为空。");
+                require(!str("custom").trimmed().isEmpty(), uiText("自定义参数为空。"));
                 a += splitParams(str("custom"));
             } else {
                 if (two)
@@ -718,7 +729,7 @@ Plan prepare(Job j, Media m, QString temp) {
         QString audioFile = native(temp + "/audio.m4a");
         int br = qBound(16, integer("abr"), 512);
         if (audio == "copy") {
-            require(!scriptSound, "脚本音轨请使用 AAC 编码。");
+            require(!scriptSound, uiText("脚本音轨请使用 AAC 编码。"));
             audioFile = audioSrc;
         } else if (audio == "nero") {
             Cmd pcm = convert(
@@ -741,7 +752,7 @@ Plan prepare(Job j, Media m, QString temp) {
     mux << "-map_chapters" << "-1";
     if (ext == "mp4")
         mux << "-movflags" << "+faststart";
-    add("封装 " + ext.toUpper(), convert(mux << result));
+    add(uiText("封装 ") + ext.toUpper(), convert(mux << result));
     return p;
 }
 
@@ -801,10 +812,10 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     require(group && SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limits, sizeof(limits)),
-            "无法建立编码进程组。");
+            uiText("无法建立编码进程组。"));
     std::vector<std::unique_ptr<QProcess>> procs;
     for (auto &c : st.pipe) {
-        require(QFileInfo::exists(c.exe), "缺少程序 " + native(c.exe));
+        require(QFileInfo::exists(c.exe), uiText("缺少程序 ") + native(c.exe));
         auto p = std::make_unique<QProcess>();
         p->setWorkingDirectory(cwd);
         DWORD cls = priority == "idle"       ? IDLE_PRIORITY_CLASS
@@ -832,7 +843,7 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
             const bool joined = child && AssignProcessToJobObject(group, child);
             if (child)
                 CloseHandle(child);
-            require(joined || p->waitForFinished(25), "无法跟踪编码进程，已停止本阶段。");
+            require(joined || p->waitForFinished(25), uiText("无法跟踪编码进程，已停止本阶段。"));
         }
         bool running = true;
         QString error;
@@ -842,15 +853,15 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
         while (running) {
             running = false;
             if (ctl.stop)
-                throw QString("已取消");
+                throw QString(uiText("已取消"));
             if (ctl.hold) {
                 pauseChildren(procs, ctl);
                 idle.restart();
                 if (ctl.stop)
-                    throw QString("已取消");
+                    throw QString(uiText("已取消"));
             }
             if (idle.elapsed() > timeout * 1000LL)
-                throw QString("编码无响应，已超时退出。");
+                throw QString(uiText("编码无响应，已超时退出。"));
             if (idle.elapsed() > 3000) {
                 for (auto &file : QDir(cwd).entryInfoList(QDir::Files)) {
                     if (file.size() != sizes.value(file.fileName()))
@@ -872,7 +883,7 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
                 if (p->state() != QProcess::NotRunning)
                     running = true;
                 else if (p->exitStatus() != QProcess::NormalExit || p->exitCode() != 0)
-                    error = QFileInfo(p->program()).fileName() + " 退出码 " + num(p->exitCode());
+                    error = QFileInfo(p->program()).fileName() + uiText(" 退出码 ") + num(p->exitCode());
             }
             if (!error.isEmpty())
                 throw error;
@@ -889,7 +900,7 @@ static void runStage(const Stage &st, QString cwd, Control &ctl, int timeout, st
 }
 QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool preview) {
     if (!preview && j.encoder == "NVEncC64.exe" && !QFileInfo(nv()).isFile())
-        throw QString("请下载并完整解压 NVEncC_9.45_x64.7z，或在视频页选择 NVEnc 后安装。\n") +
+        throw QString(uiText("请下载并完整解压 NVEncC_9.45_x64.7z，或在视频页选择 NVEnc 后安装。\n")) +
             nvRelease() + "\n" + native(nv());
     QString src = QFileInfo(j.input).canonicalFilePath();
     if (src.isEmpty())
@@ -900,10 +911,10 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
                   .toHex();
     QLockFile active(QDir::tempPath() + "/giftia-" + QString::fromLatin1(id) + ".lock");
     active.setStaleLockTime(0);
-    require(preview || active.tryLock(), "该素材已在其他窗口压制，已取消重复操作。");
+    require(preview || active.tryLock(), uiText("该素材已在其他窗口压制，已取消重复操作。"));
     QFile log(logPath);
     if (!preview && !ctl.monitor)
-        require(log.open(QFile::WriteOnly | QFile::Append), "无法写入日志目录。");
+        require(log.open(QFile::WriteOnly | QFile::Append), uiText("无法写入日志目录。"));
     const auto prefix = "[" + QFileInfo(j.input).fileName() + " / " + j.encoder + "] ";
     auto write = [&](QString s) {
         if (ctl.monitor && !s.trimmed().isEmpty())
@@ -916,10 +927,10 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     QString dir = readSetting(j.opt, "out");
     if (dir.isEmpty())
         dir = QFileInfo(j.input).absolutePath();
-    require(preview || QDir().mkpath(dir), "无法创建输出目录 " + dir);
+    require(preview || QDir().mkpath(dir), uiText("无法创建输出目录 ") + dir);
     QTemporaryDir temp(preview ? QDir::tempPath() + "/xw-XXXXXX" : dir + "/.xw-XXXXXX");
-    require(temp.isValid(), "无法创建临时目录 " + dir);
-    notify("读取素材", "", 0);
+    require(temp.isValid(), uiText("无法创建临时目录 ") + dir);
+    notify(uiText("读取素材"), "", 0);
     bool pr = j.opt["avs"] == "pr";
     bool virtualInput = isScript(j.input) || j.opt["avs"] == "paste";
     Media m;
@@ -929,9 +940,9 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
         auto initial = prepare(probeJob, {}, temp.path());
         if (!initial.script.isEmpty()) {
             QFile f(initial.scriptFile);
-            require(f.open(QFile::WriteOnly), "无法创建 AVS。");
+            require(f.open(QFile::WriteOnly), uiText("无法创建 AVS。"));
             const auto raw = initial.utf8Script ? initial.script.toUtf8() : initial.script.toLocal8Bit();
-            require(f.write(raw) == raw.size(), "无法写入探测脚本。");
+            require(f.write(raw) == raw.size(), uiText("无法写入探测脚本。"));
             f.close();
         }
         m = inspect(initial.scriptFile, ctl);
@@ -949,37 +960,37 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
         auto raw = plan.utf8Script ? plan.userCode.toUtf8() : plan.userCode.toLocal8Bit();
         require((plan.utf8Script || QString::fromLocal8Bit(raw) == plan.userCode) && script.open(QFile::WriteOnly) &&
                     script.write(raw) == raw.size(),
-                "无法写入用户 AVS 脚本，请检查字符集或路径。");
+                uiText("无法写入用户 AVS 脚本，请检查字符集或路径。"));
     }
     if (!plan.script.isEmpty()) {
         QFile f(plan.scriptFile);
         bool utf8 = plan.utf8Script;
         QByteArray bytes = utf8 ? plan.script.toUtf8() : plan.script.toLocal8Bit();
         require(utf8 || QString::fromLocal8Bit(bytes) == plan.script,
-                "旧版 AVS 无法表示部分字符，请更换路径或脚本文字。");
-        require(f.open(QFile::WriteOnly) && f.write(bytes) == bytes.size(), "无法写入临时 AVS。");
+                uiText("旧版 AVS 无法表示部分字符，请更换路径或脚本文字。"));
+        require(f.open(QFile::WriteOnly) && f.write(bytes) == bytes.size(), uiText("无法写入临时 AVS。"));
     }
     if (!plan.sub.isEmpty())
-        require(QFile::copy(plan.sub, plan.subFile), "无法读取字幕。");
+        require(QFile::copy(plan.sub, plan.subFile), uiText("无法读取字幕。"));
     if (suffix(plan.sub) == "idx")
         require(QFile::copy(plan.sub.chopped(3) + "sub", plan.subFile.chopped(3) + "sub"),
-                "无法复制 VobSub 的 .sub 文件。");
+                uiText("无法复制 VobSub 的 .sub 文件。"));
     int done = 0, total = 0;
     auto weight = [](const Stage &s) {
-        return s.title.contains("AAC") ? 5 : s.title.startsWith("封装") ? 3 : 100;
+        return s.title.contains("AAC") ? 5 : s.title.startsWith(uiText("封装")) ? 3 : 100;
     };
     for (auto &st : plan.stages)
         total += weight(st);
     for (auto &st : plan.stages) {
         if (ctl.stop)
-            throw QString("已取消");
+            throw QString(uiText("已取消"));
         if (ctl.hold) {
             ++ctl.paused;
             while (ctl.hold && !ctl.stop)
                 QThread::msleep(50);
             --ctl.paused;
             if (ctl.stop)
-                throw QString("已取消");
+                throw QString(uiText("已取消"));
         }
         write("\n── " + st.title + " ──\n");
         notify(st.title, "", done * 100 / total);
@@ -1013,46 +1024,46 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
         } catch (QString e) {
             write("\n" + e + "\n");
             if (ctl.stop)
-                throw QString("已取消");
+                throw QString(uiText("已取消"));
             throw st.title + "  ·  " + e + "\n" + tail.trimmed().right(1400);
         }
         done += weight(st);
     }
-    require(QFileInfo(plan.tempOut).size() > 0, "输出为空。");
+    require(QFileInfo(plan.tempOut).size() > 0, uiText("输出为空。"));
     Media out = inspect(plan.tempOut, ctl);
-    require((!plan.video || out.width > 0) && (!plan.audio || out.audio), "校验失败，输出缺少预期音视频流。");
-    require(!ctl.stop, "已取消");
+    require((!plan.video || out.width > 0) && (!plan.audio || out.audio), uiText("校验失败，输出缺少预期音视频流。"));
+    require(!ctl.stop, uiText("已取消"));
     // Same-volume atomic publication. Never replace a concurrent writer's file.
     QString target = plan.output;
     if (!decision.approvedVersion.isEmpty()) {
         const auto id = QCryptographicHash::hash(QFileInfo(target).canonicalFilePath().toCaseFolded().toUtf8(),
                                                  QCryptographicHash::Sha256);
         QLockFile publish(QDir::tempPath() + "/giftia-publish-" + QString::fromLatin1(id.toHex()) + ".lock");
-        require(publish.tryLock(), "该成品正在被其他窗口发布，已取消覆盖。");
-        require(outputVersion(target) == decision.approvedVersion, "同名文件在确认后已变化，已取消覆盖。");
-        require(!ctl.stop, "已取消");
+        require(publish.tryLock(), uiText("该成品正在被其他窗口发布，已取消覆盖。"));
+        require(outputVersion(target) == decision.approvedVersion, uiText("同名文件在确认后已变化，已取消覆盖。"));
+        require(!ctl.stop, uiText("已取消"));
         require(MoveFileExW(reinterpret_cast<LPCWSTR>(native(plan.tempOut).utf16()),
                             reinterpret_cast<LPCWSTR>(native(target).utf16()),
                             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH),
-                "无法覆盖同名文件，请检查权限或文件占用。");
+                uiText("无法覆盖同名文件，请检查权限或文件占用。"));
     } else
         for (int n = 2;; ++n) {
-            require(!ctl.stop, "已取消");
+            require(!ctl.stop, uiText("已取消"));
             if (MoveFileW(reinterpret_cast<LPCWSTR>(native(plan.tempOut).utf16()),
                           reinterpret_cast<LPCWSTR>(native(target).utf16())))
                 break;
             auto code = GetLastError();
             require(decision.path.isEmpty() || (code != ERROR_ALREADY_EXISTS && code != ERROR_FILE_EXISTS),
-                    "目标位置新出现同名文件，已停止发布，请重试并确认。");
+                    uiText("目标位置新出现同名文件，已停止发布，请重试并确认。"));
             require((code == ERROR_ALREADY_EXISTS || code == ERROR_FILE_EXISTS) && n < 10000,
-                    "无法发布成品，请检查文件权限和磁盘空间。");
+                    uiText("无法发布成品，请检查文件权限和磁盘空间。"));
             auto fi = QFileInfo(plan.output);
             auto base = fi.completeBaseName();
             base.remove(QRegularExpression(R"( \(\d+\)$)"));
             target = fi.absolutePath() + "/" + base + " (" + num(n) + ")." + fi.suffix();
         }
     plan.output = target;
-    write("\n完成 " + native(plan.output) + "\n" + out.summary() + "\n");
-    notify("完成", out.summary(), 100);
+    write(uiText("\n完成 ") + native(plan.output) + "\n" + out.summary() + "\n");
+    notify(uiText("完成"), out.summary(), 100);
     return plan.output;
 }

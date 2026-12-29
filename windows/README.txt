@@ -4,6 +4,11 @@ Giftia 工具箱 0.1.0 · Windows x64
 内置 AviSynth+ x64、FFMS2、xy-VSFilter 和 MediaInfo，无需安装小丸工具箱。
 不提供旧的 32 位兼容包、Nero AAC、Adobe Premiere 或 FrameServer。请仅加载可信的 AVS 脚本。
 
+设置 → 界面语言 / Settings → Language / 設定 → 表示言語 / 設定 → 介面語言
+简体中文、繁體中文、English、日本語均已内置。
+Vmoe 扩展 ASS 字幕使用独立的 x64 VSFilterMod.dll。仅加载可信脚本。
+GPLv3 与组件声明见 licenses/vmoe，源代码 https://github.com/computerfan/VSFilterMod/tree/r5.3.1-vmod
+
 NVEncC 可选安装
 GitHub 公开版不附带 NVEncC 二进制。已安装时可直接使用显卡功能。
 在“视频”选择“NVEnc / 显卡”，点击“官方下载”获取 NVEncC_9.45_x64.7z。

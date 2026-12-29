@@ -8,15 +8,15 @@ inline QString run(QString exe, Args args, int limit) {
     p.setProcessChannelMode(QProcess::MergedChannels);
     p.start(exe, args);
     if (!p.waitForStarted(5000))
-        throw "无法启动 " + QFileInfo(exe).fileName();
+        throw uiText("无法启动 ") + QFileInfo(exe).fileName();
     if (!p.waitForFinished(limit)) {
         p.kill();
         p.waitForFinished();
-        throw QString("操作超时");
+        throw QString(uiText("操作超时"));
     }
     auto result = QString::fromUtf8(p.readAll());
     if (p.exitCode() != 0 || p.exitStatus() != QProcess::NormalExit)
-        throw QFileInfo(exe).fileName() + " 失败 " + result.right(200);
+        throw QFileInfo(exe).fileName() + uiText(" 失败 ") + result.right(200);
     return result.trimmed();
 }
 inline QString download(QString name, QString output = {}) {
@@ -48,28 +48,28 @@ inline QString download(QString name, QString output = {}) {
 inline void activate(QString version) {
     QSaveFile f(home() + "/runtime/active.txt");
     if (!f.open(QFile::WriteOnly) || f.write(version.toUtf8()) != version.size() || !f.commit())
-        throw QString("无法保存版本设置");
+        throw QString(uiText("无法保存版本设置"));
 }
 inline QString refresh() {
     QString root = home() + "/runtime";
     if (!QDir().mkpath(root))
-        throw QString("无法创建运行库目录");
+        throw QString(uiText("无法创建运行库目录"));
     QLockFile lock(root + "/update.lock");
     lock.setStaleLockTime(0);
     if (!lock.tryLock())
-        throw QString("另一个窗口正在更新");
+        throw QString(uiText("另一个窗口正在更新"));
     QString v = download("release-version");
     if (!validVersion(v))
-        throw QString("无法识别发行版本");
+        throw QString(uiText("无法识别发行版本"));
     if (activeVersion() == v)
-        return "已是最新稳定版 " + v;
+        return uiText("已是最新稳定版 ") + v;
     QString package = "ffmpeg-release-full.7z";
     QString hash = download(package + ".sha256").toLower().left(64);
     if (!QRegularExpression("^[a-f0-9]{64}$").match(hash).hasMatch())
-        throw QString("校验信息无效");
+        throw QString(uiText("校验信息无效"));
     QTemporaryDir stage(root + "/fetch-XXXXXX");
     if (!stage.isValid())
-        throw QString("暂存目录不可用");
+        throw QString(uiText("暂存目录不可用"));
     QString archive = stage.filePath(package);
     QString cached = root + "/ffmpeg-" + v + "-full_build.7z";
     if (QFileInfo::exists(cached))
@@ -79,7 +79,7 @@ inline QString refresh() {
     QFile f(archive);
     QCryptographicHash h(QCryptographicHash::Sha256);
     if (!f.open(QFile::ReadOnly) || !h.addData(&f) || h.result().toHex() != hash.toLatin1())
-        throw QString("SHA-256 校验失败，已保留当前版本");
+        throw QString(uiText("SHA-256 校验失败，已保留当前版本"));
     f.close();
     auto seven = tool("7za.exe");
     if (!QFileInfo::exists(seven))
@@ -88,16 +88,16 @@ inline QString refresh() {
     run(seven, {"e", native(archive), "-o" + native(dest), "-r", "-y", "ffmpeg.exe", "ffprobe.exe"}, 90000);
     if (QFileInfo::exists(home() + "/AviSynth.dll") &&
         !QFile::copy(home() + "/AviSynth.dll", dest + "/AviSynth.dll"))
-        throw QString("AVS 组件复制失败");
+        throw QString(uiText("AVS 组件复制失败"));
     auto check = [&](QString bin) {
         for (auto file : Args{"ffmpeg", "ffprobe"}) {
             auto s = run(bin + "/" + file + ".exe", {"-version"}, 10000);
             if (!s.startsWith(file + " version " + v))
-                throw QString("版本验证失败");
+                throw QString(uiText("版本验证失败"));
             if (file == "ffmpeg")
                 for (auto dep : Args{"--enable-libx264", "--enable-libass", "--enable-avisynth"})
                     if (!s.contains(dep))
-                        throw QString("缺少必要功能 ") + dep;
+                        throw QString(uiText("缺少必要功能 ")) + dep;
         }
         run(bin + "/ffmpeg.exe",
             {"-v", "error", "-f", "lavfi", "-i", "color=s=64x64", "-frames:v", "1", "-c:v", "libx264", "-f",
@@ -106,7 +106,7 @@ inline QString refresh() {
         if (QFileInfo::exists(bin + "/AviSynth.dll")) {
             QFile avs(stage.filePath("verify.avs"));
             if (!avs.open(QFile::WriteOnly))
-                throw QString("无法验证 AVS");
+                throw QString(uiText("无法验证 AVS"));
             avs.write("BlankClip(length=1,width=64,height=64,pixel_type=\"YV12\")\n");
             avs.close();
             run(bin + "/ffmpeg.exe",
@@ -119,9 +119,9 @@ inline QString refresh() {
     if (QFileInfo::exists(root + "/" + v))
         check(root + "/" + v);
     else if (!QDir().rename(dest, root + "/" + v))
-        throw QString("无法保存更新文件");
+        throw QString(uiText("无法保存更新文件"));
     activate(v);
-    return "FFmpeg " + v + " 已校验，重新启动后生效";
+    return "FFmpeg " + v + uiText(" 已校验，重新启动后生效");
 }
 inline int update() {
     QString msg;
@@ -129,7 +129,7 @@ inline int update() {
     try {
         msg = refresh();
     } catch (QString error) {
-        msg = "更新未完成，保留原版本。" + error;
+        msg = uiText("更新未完成，保留原版本。") + error;
         code = 1;
     }
     QDir().mkpath(home() + "/log");

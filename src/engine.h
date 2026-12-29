@@ -1,4 +1,5 @@
 #pragma once
+#include "language.h"
 #include <QtCore>
 #include <atomic>
 #include <functional>

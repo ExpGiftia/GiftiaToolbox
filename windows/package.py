@@ -16,6 +16,7 @@ packages = {
     "media": ("https://mediaarea.net/download/binary/libmediainfo0/26.12/MediaInfo_DLL_26.12_Windows_x64_WithoutInstaller.7z", "29d40204b6092b80b08a13a8b776e81d89f161da55642b7b94d730cc90cba31e"),
     "avs": ("https://github.com/AviSynth/AviSynthPlus/releases/download/v3.7.6/AviSynthPlus_3.7.6_20261025-filesonly.7z", "e7b6273563e10f59857a4085ba0ee7943a639efb73fe3b4ae1ef8c4d19878b9a"),
     "ffms": ("https://github.com/FFMS/ffms2/releases/download/5.0/ffms2-5.0-msvc.7z", "e867a3df7262865107df40f230f5b8e1455905eba9b8852e6f35b1227537caeb"),
+    "vmoe": ("https://github.com/computerfan/VSFilterMod/releases/download/r5.3.1-vmod/VSFilterMod_bin_r531_vmod.zip", "01aeb5b9e493a0785fe1c18386212391a04425c4544b4adba68fa42d752546c9"),
     "stable": ("https://github.com/Masaiki/xy-VSFilter/releases/download/20261216/xy-VSFilter_with_libass_20261216.zip", "b95a2ebd7acadef207e21ae17d4a103c747ebdcf4958676d562571935551aabf"),
     "bbedd97": ("https://api.github.com/repos/Masaiki/xy-VSFilter/actions/artifacts/18029444109/zip", "6edebd2df3b00e87a2bfc0aae3316e40594ea6e78bef12e0a2f5189542cc66e4"),
     "seven": ("https://www.7-zip.org/a/7z2501-extra.7z", "cd3cf38085c2cc6839cf72716dafb3175ae425f4fd34faafc6c0b64d618d307f"),
@@ -80,6 +81,10 @@ def main():
     copy(cache / "seven/x64/7za.exe", "tools/7za.exe")
     copy(cache / "seven/License.txt", "licenses/7-Zip.txt")
     copy(root/"LICENSE", "LICENSE")
+    copy(root/"languages", "languages")
+    copy(cache/"vmoe/x64/VSFilterMod.dll", "filters/vmoe/VSFilterMod.dll")
+    copy(cache/"vmoe/licenses", "licenses/vmoe")
+    copy(cache/"vmoe/LICENSE", "licenses/vmoe/LICENSE")
     copy(root/"docs/licensing.md", "licenses/Giftia.md")
     for source, expected in {
         "NVEnc/NVEnc_readme.txt": "090e8a995d568bc61c943e549702785b74dd964e9713391b5cbbe38aa7730cc7",

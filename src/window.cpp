@@ -222,7 +222,7 @@ class Studio final : public QWidget {
             f.commit();
         }
     }
-    void message(QString text) { QMessageBox::information(this, "Giftia 工具箱", text); }
+    void message(QString text) { QMessageBox::information(this, uiText("Giftia 工具箱"), text); }
     void dialog(QString title, QString text) {
         QDialog d(this);
         d.setWindowTitle(title);
@@ -233,9 +233,9 @@ class Studio final : public QWidget {
         l->addWidget(area, 1);
         auto r = row();
         l->addLayout(r);
-        r->addWidget(button("复制", "copy", "", [text] { QApplication::clipboard()->setText(text); }));
+        r->addWidget(button(uiText("复制"), "copy", "", [text] { QApplication::clipboard()->setText(text); }));
         r->addStretch();
-        r->addWidget(button("关闭", "check", "primary", [&] { d.accept(); }));
+        r->addWidget(button(uiText("关闭"), "check", "primary", [&] { d.accept(); }));
         d.exec();
     }
     QComboBox *choice(QString key, Options items, bool refresh = false) {
@@ -317,8 +317,8 @@ class Studio final : public QWidget {
             out = edit;
         l->addWidget(button("", "folder-open", "", [=, this] {
             auto s = extensions.isEmpty()
-                         ? QFileDialog::getExistingDirectory(this, "输出目录", edit->text())
-                         : QFileDialog::getOpenFileName(this, "选择文件", edit->text(), extensions);
+                         ? QFileDialog::getExistingDirectory(this, uiText("输出目录"), edit->text())
+                         : QFileDialog::getOpenFileName(this, uiText("选择文件"), edit->text(), extensions);
             if (!s.isEmpty())
                 edit->setText(native(s));
         }));
@@ -363,21 +363,21 @@ class Studio final : public QWidget {
         QString mode = value("mode");
         bool gpu = mode.startsWith("nv"), hevc = mode == "x265", bili = mode == "bili" || mode == "nvBili";
         auto h = row();
-        h->addWidget(label("编码引擎", "h2"));
+        h->addWidget(label(uiText("编码引擎"), "h2"));
         h->addStretch();
         auto quick = [&](QString name, QString glyph, Action action) {
-            auto btn = button(name, glyph, name == "保存预设" ? "soft" : "flat", action);
+            auto btn = button(name, glyph, name == uiText("保存预设") ? "soft" : "flat", action);
             btn->setStyleSheet("padding:0 6px;min-height:29px;");
             h->addWidget(btn);
         };
-        quick("保存预设", "save", [this] { saveProfile(); });
-        quick("导入", "file-input", [this] { exchange(true); });
-        quick("导出", "folder-output", [this] { exchange(false); });
-        quick("分享", "copy", [this] { exchange(false, true); });
+        quick(uiText("保存预设"), "save", [this] { saveProfile(); });
+        quick(uiText("导入"), "file-input", [this] { exchange(true); });
+        quick(uiText("导出"), "folder-output", [this] { exchange(false); });
+        quick(uiText("分享"), "copy", [this] { exchange(false, true); });
         l->addLayout(h);
         auto cpu = button("  x264  /  CPU", "cpu", "frame",
                           [this] { changeMode(value("mode") == "nvBili" ? "bili" : "crf"); });
-        auto nvbtn = button("  NVEnc  /  显卡", "monitor", "frame",
+        auto nvbtn = button(uiText("  NVEnc  /  显卡"), "monitor", "frame",
                             [this] { changeMode(value("mode") == "bili" ? "nvBili" : "nv7000"); });
         cpu->setCheckable(true);
         cpu->setChecked(!gpu);
@@ -387,27 +387,27 @@ class Studio final : public QWidget {
             cpu->setText("  x265  /  CPU");
         l->addWidget(pairOf(cpu, nvbtn));
         Options modes =
-            gpu ? Options{{"nv7000", "最高质量  ·  7,000 kbps"},
-                          {"nv10000", "最高质量  ·  10,000 kbps"},
-                          {"nvBili", "B 站大会员  ·  1080p / 6,000"},
-                          {"nvFast", "4K 极速  ·  高码率直转"}}
-                : Options{{"crf", "默认  ·  CRF 恒定质量"},     {"abr", "目标码率  ·  两遍压制"},
-                          {"bili", "B 站大会员  ·  1080p / 6,000"}, {"uhd", "4K 高画质  ·  CRF 18"},
-                          {"custom", "自定义  ·  x264 参数包"},      {"x265", "x265  ·  HEVC / CRF"}};
+            gpu ? Options{{"nv7000", uiText("最高质量  ·  7,000 kbps")},
+                          {"nv10000", uiText("最高质量  ·  10,000 kbps")},
+                          {"nvBili", uiText("B 站大会员  ·  1080p / 6,000")},
+                          {"nvFast", uiText("4K 极速  ·  高码率直转")}}
+                : Options{{"crf", uiText("默认  ·  CRF 恒定质量")},     {"abr", uiText("目标码率  ·  两遍压制")},
+                          {"bili", uiText("B 站大会员  ·  1080p / 6,000")}, {"uhd", uiText("4K 高画质  ·  CRF 18")},
+                          {"custom", uiText("自定义  ·  x264 参数包")},      {"x265", "x265  ·  HEVC / CRF"}};
         auto picker = choice("mode", modes, true);
         picker->setObjectName("compressionPresets");
         auto bank = Presets::read();
         if (!bank.isEmpty())
             picker->insertSeparator(picker->count());
         for (auto name : bank.keys())
-            picker->addItem("我的  ·  " + name, "profile:" + name);
+            picker->addItem(uiText("我的  ·  ") + name, "profile:" + name);
         if (profiles->currentIndex() > 0 && bank.contains(profiles->currentText()))
             picker->setCurrentIndex(picker->findData("profile:" + profiles->currentText()));
-        auto presets = field("压制预设", picker);
+        auto presets = field(uiText("压制预设"), picker);
         if (gpu) {
-            auto dec = choice("nvDecode", {{"auto", "自动选择"}, {"hw", "NVDEC 硬解"}, {"sw", "软件解码"}});
+            auto dec = choice("nvDecode", {{"auto", uiText("自动选择")}, {"hw", uiText("NVDEC 硬解")}, {"sw", uiText("软件解码")}});
             dec->setEnabled(value("avs") == "off" && value("source") != "pipe" && !isScript(selected()));
-            l->addWidget(pairOf(presets, field("输入解码", dec), 3, 2));
+            l->addWidget(pairOf(presets, field(uiText("输入解码"), dec), 3, 2));
         } else {
             Options binaries;
             for (QString file : binariesFor(hevc ? "x265" : "x264")) {
@@ -418,7 +418,7 @@ class Studio final : public QWidget {
                     .replace("bit", " bit")
                     .replace("-", "  /  ");
                 if (file == "x264_64-8bit.exe")
-                    name = "64 / 8bit 推荐";
+                    name = uiText("64 / 8bit 推荐");
                 if (file.startsWith("x265-"))
                     name = "32  /  8 bit";
                 binaries.append(
@@ -428,27 +428,27 @@ class Studio final : public QWidget {
             }
             auto exe = choice(hevc ? "hevc" : "cpu", binaries, true);
             exe->setToolTip(exe->currentData().toString());
-            l->addWidget(pairOf(presets, field("编码器版本", exe), 3, 2));
+            l->addWidget(pairOf(presets, field(uiText("编码器版本"), exe), 3, 2));
         }
         if (gpu) {
             const bool installed = QFileInfo(nv()).isFile();
-            auto options = button(installed ? "  NVEncC 全部功能  ·  滤镜、编码、硬件查询"
-                                            : "  安装 NVEncC  ·  选择本地 7z",
+            auto options = button(installed ? uiText("  NVEncC 全部功能  ·  滤镜、编码、硬件查询")
+                                            : uiText("  安装 NVEncC  ·  选择本地 7z"),
                                   "sliders-horizontal", "soft", [this] {
                                       if (QFileInfo(nv()).isFile() ? nvPanel(this, opt) : NvInstall::setup(this))
                                           redraw();
                                   });
-            auto upstream = button("官方下载", "external-link", "frame", [this] {
+            auto upstream = button(uiText("官方下载"), "external-link", "frame", [this] {
                 if (!QDesktopServices::openUrl(QUrl(nvRelease())))
                     message(nvRelease());
             });
             upstream->setToolTip(nvRelease());
             l->addWidget(pairOf(options, upstream, 3, 1));
             if (opt["rawNv"].toBool()) {
-                l->addWidget(label("已启用原生模式。预设、音频和外部封装交由 NVEncC 参数控制。", "tip"));
+                l->addWidget(label(uiText("已启用原生模式。预设、音频和外部封装交由 NVEncC 参数控制。"), "tip"));
                 l->addWidget(
-                    field("NVEncC 参数",
-                          multi("gpuExtra", "例如 --codec hevc --preset P7 --vbr 12000 --audio-copy", 130)));
+                    field(uiText("NVEncC 参数"),
+                          multi("gpuExtra", uiText("例如 --codec hevc --preset P7 --vbr 12000 --audio-copy"), 130)));
                 return;
             }
         }
@@ -462,18 +462,18 @@ class Studio final : public QWidget {
             connect(q, &QDoubleSpinBox::valueChanged, s, [s](double n) { s->setValue(qRound(n * 10)); });
             auto box = panel();
             auto r = row(box, 0, 14);
-            r->addWidget(label("高画质", "muted"));
+            r->addWidget(label(uiText("高画质"), "muted"));
             r->addWidget(s, 1);
-            r->addWidget(label("小体积", "muted"));
+            r->addWidget(label(uiText("小体积"), "muted"));
             r->addWidget(q);
-            l->addWidget(field("质量系数  CRF", box));
+            l->addWidget(field(uiText("质量系数  CRF"), box));
         } else if (mode == "abr")
-            l->addWidget(field("目标视频码率", integer("rate", 10, 500000, " kbps")));
+            l->addWidget(field(uiText("目标视频码率"), integer("rate", 10, 500000, " kbps")));
         else if (mode == "custom") {
-            auto editor = multi("custom", "完整 x264 参数", 100);
+            auto editor = multi("custom", uiText("完整 x264 参数"), 100);
             auto presets = presetMap();
             auto names = new QComboBox;
-            names->addItem("选择内置参数包…");
+            names->addItem(uiText("选择内置参数包…"));
             names->addItems(presets.keys());
             connect(names, &QComboBox::activated, editor, [=](int i) {
                 if (i)
@@ -483,27 +483,27 @@ class Studio final : public QWidget {
             l->addWidget(editor);
         } else if (mode == "nvFast") {
             auto rate = integer("nvRate", 0, 600000, " kbps");
-            rate->setSpecialValueText("自动  ·  ≤ 30 fps 用 50 Mbps，其余 80 Mbps");
-            l->addWidget(field("高速直转  ·  P1 / VBR", rate));
-            l->addWidget(label("直读时优先 NVDEC。启用 AVS、缩放或字幕后改走帧管道。", "tip"));
+            rate->setSpecialValueText(uiText("自动  ·  ≤ 30 fps 用 50 Mbps，其余 80 Mbps"));
+            l->addWidget(field(uiText("高速直转  ·  P1 / VBR"), rate));
+            l->addWidget(label(uiText("直读时优先 NVDEC。启用 AVS、缩放或字幕后改走帧管道。"), "tip"));
         } else if (mode == "uhd")
-            l->addWidget(label("4K 参数  ·  CRF 18  ·  Film  ·  qcomp 0.6  ·  AQ 2 / 0.8", "tip"));
+            l->addWidget(label(uiText("4K 参数  ·  CRF 18  ·  Film  ·  qcomp 0.6  ·  AQ 2 / 0.8"), "tip"));
         if (bili) {
             l->addWidget(
-                label("6,000 kbps  ·  默认 1080p，≤ 60 fps 跟随源帧率。横竖屏自动适配，等比缩放补边。", "tip"));
-            l->addWidget(check("cap", "高于 60 fps 时转为 60 fps（推荐）", true));
+                label(uiText("6,000 kbps  ·  默认 1080p，≤ 60 fps 跟随源帧率。横竖屏自动适配，等比缩放补边。"), "tip"));
+            l->addWidget(check("cap", uiText("高于 60 fps 时转为 60 fps（推荐）"), true));
         } else if (gpu && mode != "nvFast")
-            l->addWidget(label("P7  ·  HQ  ·  全分辨率双遍  ·  前瞻 32 帧  ·  空间与时间 AQ", "tip"));
+            l->addWidget(label(uiText("P7  ·  HQ  ·  全分辨率双遍  ·  前瞻 32 帧  ·  空间与时间 AQ"), "tip"));
         {
             auto size = choice("size",
-                               {{"source", "保持源分辨率"},
-                                {"720", "720p  ·  等比补边"},
-                                {"1080", "1080p  ·  等比补边"},
-                                {"2160", "4K  ·  等比补边"},
-                                {"custom", "自定义宽高"}},
+                               {{"source", uiText("保持源分辨率")},
+                                {"720", uiText("720p  ·  等比补边")},
+                                {"1080", uiText("1080p  ·  等比补边")},
+                                {"2160", uiText("4K  ·  等比补边")},
+                                {"custom", uiText("自定义宽高")}},
                                true);
 
-            auto fps = choice("fps", {{"source", "跟随源帧率"},
+            auto fps = choice("fps", {{"source", uiText("跟随源帧率")},
                                       {"24000/1001", "23.976 fps"},
                                       {"24", "24 fps"},
                                       {"25", "25 fps"},
@@ -516,21 +516,21 @@ class Studio final : public QWidget {
                 fps->setCurrentIndex(0);
                 fps->setEnabled(false);
             }
-            l->addWidget(pairOf(field("分辨率  ·  推荐保留原尺寸", size), field("输出帧率", fps)));
+            l->addWidget(pairOf(field(uiText("分辨率  ·  推荐保留原尺寸"), size), field(uiText("输出帧率"), fps)));
             if (value("size") == "custom")
-                l->addWidget(pairOf(field("宽度", integer("w", 0, 16384, " px")),
-                                    field("高度", integer("h", 0, 16384, " px"))));
+                l->addWidget(pairOf(field(uiText("宽度"), integer("w", 0, 16384, " px")),
+                                    field(uiText("高度"), integer("h", 0, 16384, " px"))));
         }
         l->addWidget(rule());
         if (!gpu && !hevc) {
-            auto follow = check("followDepth", "跟随源位深  ·  10-bit 自动切换 x64 10-bit", true);
+            auto follow = check("followDepth", uiText("跟随源位深  ·  10-bit 自动切换 x64 10-bit"), true);
             l->addWidget(follow);
             connect(follow, &QCheckBox::clicked, this, [this] {
                 resolveInput(opt, selected());
                 redraw();
             });
             if (opt["depth"].toInt() == 10 && value("avs") != "off" && value("avsSource", "plus") != "plus")
-                l->addWidget(label("原版 32 位 AVS 链路只输出 8-bit 画面。", "tip"));
+                l->addWidget(label(uiText("原版 32 位 AVS 链路只输出 8-bit 画面。"), "tip"));
         }
         inputOptions(l);
         if (!gpu) {
@@ -539,27 +539,27 @@ class Studio final : public QWidget {
             auto c = new QComboBox;
             c->setMinimumWidth(116);
             c->setView(new QListView);
-            c->addItem("自动推荐");
+            c->addItem(uiText("自动推荐"));
             for (int n = 1; n <= 32; n++)
-                c->addItem(num(n) + " 个任务");
+                c->addItem(num(n) + uiText(" 个任务"));
             c->setCurrentIndex(opt["parallel"].toInt());
             connect(c, &QComboBox::activated, this, [this](int n) { opt["parallel"] = n; });
-            controls->addWidget(label("CPU 并行", "label"));
+            controls->addWidget(label(uiText("CPU 并行"), "label"));
             controls->addWidget(c, 1);
             auto model = processor.model.section(" Processor", 0, 0).section(" CPU", 0, 0);
             auto modelLabel = label(fontMetrics().elidedText(model, Qt::ElideRight, 235) + "   ·   " +
-                                        num(processor.cores) + " 核 / " + num(processor.logical) + " 线程",
+                                        num(processor.cores) + uiText(" 核 / ") + num(processor.logical) + uiText(" 线程"),
                                     "muted");
             modelLabel->setToolTip(processor.model);
             l->addWidget(modelLabel);
             l->addWidget(label(value("avs") == "pr"
-                                   ? "PR 实时帧服务  ·  每次运行一个任务"
-                                   : "推荐  1080p × " + num(processor.recommend(false, hevc)) + "   /   4K × " +
-                                         num(processor.recommend(true, hevc)) + "     ·     自动按可用内存调整",
+                                   ? uiText("PR 实时帧服务  ·  每次运行一个任务")
+                                   : uiText("推荐  1080p × ") + num(processor.recommend(false, hevc)) + "   /   4K × " +
+                                         num(processor.recommend(true, hevc)) + uiText("     ·     自动按可用内存调整"),
                                "accent"));
         }
         auto adv =
-            button(opt["advanced"].toBool() ? "收起高级设置" : "高级设置",
+            button(opt["advanced"].toBool() ? uiText("收起高级设置") : uiText("高级设置"),
                    opt["advanced"].toBool() ? "chevron-up" : "chevron-down", "flat", [this] {
                        opt["advanced"] = !opt["advanced"].toBool();
                        redraw();
@@ -569,22 +569,22 @@ class Studio final : public QWidget {
         auto line = row();
         line->addWidget(adv);
         line->addStretch();
-        line->addWidget(label(value("avs") == "off" ? "直接输入" : "AVS 已启用", "muted"));
+        line->addWidget(label(value("avs") == "off" ? uiText("直接输入") : uiText("AVS 已启用"), "muted"));
         l->addLayout(line);
         if (opt["advanced"].toBool()) {
             if (gpu) {
-                auto quick = choice("nvQuick", {{"", "选择常用滤镜…"},
-                                                {"--vpp-unsharp", "锐化  ·  Unsharp"},
-                                                {"--vpp-deband", "去色带  ·  Deband"},
-                                                {"--vpp-denoise-dct", "DCT 降噪"},
-                                                {"--vpp-nvvfx-denoise", "NVIDIA 视频降噪"},
-                                                {"--vpp-fruc", "NVIDIA 光流补帧"},
+                auto quick = choice("nvQuick", {{"", uiText("选择常用滤镜…")},
+                                                {"--vpp-unsharp", uiText("锐化  ·  Unsharp")},
+                                                {"--vpp-deband", uiText("去色带  ·  Deband")},
+                                                {"--vpp-denoise-dct", uiText("DCT 降噪")},
+                                                {"--vpp-nvvfx-denoise", uiText("NVIDIA 视频降噪")},
+                                                {"--vpp-fruc", uiText("NVIDIA 光流补帧")},
                                                 {"--vpp-ngx-truehdr", "NVIDIA TrueHDR"},
-                                                {"--vmaf", "VMAF 画质评估"}});
+                                                {"--vmaf", uiText("VMAF 画质评估")}});
                 auto q = panel();
                 auto r = row(q);
                 r->addWidget(quick, 1);
-                r->addWidget(button("加入", "plus", "soft", [this] {
+                r->addWidget(button(uiText("加入"), "plus", "soft", [this] {
                     auto k = value("nvQuick");
                     if (!k.isEmpty() && !value("gpuExtra").contains(k))
                         opt["gpuExtra"] = (value("gpuExtra") + " " + k).trimmed();
@@ -595,20 +595,20 @@ class Studio final : public QWidget {
                 }));
                 l->addWidget(q);
             }
-            l->addWidget(field("输入方式", choice("source", {{"auto", "自动"},
-                                                             {"pipe", "FFmpeg  ·  Y4M 管道"},
+            l->addWidget(field(uiText("输入方式"), choice("source", {{"auto", uiText("自动")},
+                                                             {"pipe", uiText("FFmpeg  ·  Y4M 管道")},
                                                              {"lavf", "x264  ·  lavf"},
                                                              {"ffms", "x264  ·  FFMS"}})));
             if (!gpu && !hevc) {
                 if (mode == "crf" || mode == "abr")
-                    l->addWidget(field("速度预设", choice("quality", {{"slower", "原版 preset 8  ·  slower"},
+                    l->addWidget(field(uiText("速度预设"), choice("quality", {{"slower", uiText("原版 preset 8  ·  slower")},
                                                                       {"medium", "medium"},
                                                                       {"fast", "fast"},
                                                                       {"slow", "slow"},
                                                                       {"veryslow", "veryslow"},
                                                                       {"placebo", "placebo"}})));
-                l->addWidget(field("线程数  ·  0 为自动", integer("threads", 0, 256)));
-                l->addWidget(label("同时生成其他 x264 版本  ·  独立输出", "label"));
+                l->addWidget(field(uiText("线程数  ·  0 为自动"), integer("threads", 0, 256)));
+                l->addWidget(label(uiText("同时生成其他 x264 版本  ·  独立输出"), "label"));
                 for (auto name : binariesFor("x264"))
                     if (name != value("cpu")) {
                         auto c = new QCheckBox(name);
@@ -624,24 +624,24 @@ class Studio final : public QWidget {
                         l->addWidget(c);
                     }
             }
-            l->addWidget(field("进程优先级", choice("priority", {{"idle", "低"},
-                                                                 {"below", "低于标准"},
-                                                                 {"normal", "普通（推荐）"},
-                                                                 {"above", "高于标准"},
-                                                                 {"high", "高"},
-                                                                 {"realtime", "实时（谨慎使用）"}})));
-            l->addWidget(field("无进度超时（秒）", integer("timeout", 10, 86400, " 秒")));
-            l->addWidget(field("附加编码参数", multi(gpu    ? "gpuExtra"
+            l->addWidget(field(uiText("进程优先级"), choice("priority", {{"idle", uiText("低")},
+                                                                 {"below", uiText("低于标准")},
+                                                                 {"normal", uiText("普通（推荐）")},
+                                                                 {"above", uiText("高于标准")},
+                                                                 {"high", uiText("高")},
+                                                                 {"realtime", uiText("实时（谨慎使用）")}})));
+            l->addWidget(field(uiText("无进度超时（秒）"), integer("timeout", 10, 86400, uiText(" 秒"))));
+            l->addWidget(field(uiText("附加编码参数"), multi(gpu    ? "gpuExtra"
                                                      : hevc ? "hevcExtra"
                                                             : "extra",
-                                                     "按所选编码器的参数格式输入", 74)));
+                                                     uiText("按所选编码器的参数格式输入"), 74)));
         }
     }
 
     QComboBox *profiles = nullptr;
     void reloadProfiles(QString name = {}) {
         profiles->clear();
-        profiles->addItem("我的预设");
+        profiles->addItem(uiText("我的预设"));
         profiles->addItems(Presets::read().keys());
         if (!name.isEmpty())
             profiles->setCurrentText(name);
@@ -654,7 +654,7 @@ class Studio final : public QWidget {
             return;
         auto fields = Presets::filter(bank[name].toObject());
         if (!Presets::valid(Json{{name, fields}})) {
-            message("预设格式无效。");
+            message(uiText("预设格式无效。"));
             return;
         }
         auto cfg = defaults();
@@ -667,48 +667,48 @@ class Studio final : public QWidget {
         current = 0;
         syncFields();
         updateFooter();
-        status->setText("已加载预设  ·  " + name.left(24));
+        status->setText(uiText("已加载预设  ·  ") + name.left(24));
     }
     void saveProfile() {
-        auto name = QInputDialog::getText(this, "保存编码预设", "预设名称", QLineEdit::Normal,
+        auto name = QInputDialog::getText(this, uiText("保存编码预设"), uiText("预设名称"), QLineEdit::Normal,
                                           profiles->currentIndex() > 0 ? profiles->currentText() : QString())
                         .trimmed();
         if (name.isEmpty())
             return;
         if (name.size() > 80) {
-            message("预设名称请控制在 80 个字符以内。");
+            message(uiText("预设名称请控制在 80 个字符以内。"));
             return;
         }
         auto bank = Presets::read();
         if (bank.contains(name) &&
-            QMessageBox::question(this, "同名预设", "覆盖现有预设「" + name + "」？",
+            QMessageBox::question(this, uiText("同名预设"), uiText("覆盖现有预设「") + name + "」？",
                                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
         bank[name] = Presets::filter(opt);
         if (!Presets::write(Presets::path(), bank)) {
-            message("无法写入预设，原文件未改变。");
+            message(uiText("无法写入预设，原文件未改变。"));
             return;
         }
         reloadProfiles(name);
-        status->setText("已保存预设");
+        status->setText(uiText("已保存预设"));
     }
     void exchange(bool importing, bool clipboard = false) {
         auto bank = Presets::read();
         Json incoming;
         if (importing) {
-            auto files = QFileDialog::getOpenFileNames(this, "批量导入预设", {}, "Giftia 预设 (*.json)");
+            auto files = QFileDialog::getOpenFileNames(this, uiText("批量导入预设"), {}, uiText("Giftia 预设 (*.json)"));
             if (files.isEmpty())
                 return;
             for (auto path : files) {
                 QFile f(path);
                 if (!f.open(QFile::ReadOnly) || f.size() > 4 * 1024 * 1024) {
-                    message("无法读取预设，已取消本次操作。");
+                    message(uiText("无法读取预设，已取消本次操作。"));
                     return;
                 }
                 auto root = QJsonDocument::fromJson(f.readAll()).object();
                 auto records = root["presets"].toObject();
                 if (root["format"] != "GiftiaToolbox" || root["version"] != 1 || !Presets::valid(records)) {
-                    message("格式或版本无效，未导入任何预设。");
+                    message(uiText("格式或版本无效，未导入任何预设。"));
                     return;
                 }
                 for (auto k : records.keys()) {
@@ -722,11 +722,11 @@ class Studio final : public QWidget {
         } else
             incoming = bank;
         if (incoming.isEmpty()) {
-            message("请先保存预设。");
+            message(uiText("请先保存预设。"));
             return;
         }
         auto selectedNames =
-            Presets::choose(this, incoming, importing ? "选择要导入的预设" : "选择要分享的预设");
+            Presets::choose(this, incoming, importing ? uiText("选择要导入的预设") : uiText("选择要分享的预设"));
         if (selectedNames.isEmpty())
             return;
         Json exportData;
@@ -743,36 +743,36 @@ class Studio final : public QWidget {
                     ++count;
                 bank[name] = exportData[old];
             }
-            QString note = "将导入 " + num(selectedNames.size()) + " 项。" +
-                           (count ? "同名项自动编号，保留原预设。" : "") +
-                           "预设可包含自定义编码参数，请仅使用可信文件并在运行前预览命令。";
-            if (QMessageBox::question(this, "导入预设", note, QMessageBox::Yes | QMessageBox::No,
+            QString note = uiText("将导入 ") + num(selectedNames.size()) + uiText(" 项。") +
+                           (count ? uiText("同名项自动编号，保留原预设。") : "") +
+                           uiText("预设可包含自定义编码参数，请仅使用可信文件并在运行前预览命令。");
+            if (QMessageBox::question(this, uiText("导入预设"), note, QMessageBox::Yes | QMessageBox::No,
                                       QMessageBox::No) != QMessageBox::Yes)
                 return;
             if (!Presets::valid(bank) || !Presets::write(Presets::path(), bank)) {
-                message("导入失败，原预设未改变。");
+                message(uiText("导入失败，原预设未改变。"));
                 return;
             }
             reloadProfiles();
-            status->setText("已导入 " + num(selectedNames.size()) + " 项预设");
+            status->setText(uiText("已导入 ") + num(selectedNames.size()) + uiText(" 项预设"));
         } else if (clipboard) {
             QApplication::clipboard()->setText(QString::fromUtf8(Presets::encode(exportData)));
-            status->setText("分享内容已复制");
+            status->setText(uiText("分享内容已复制"));
         } else {
             auto path =
-                QFileDialog::getSaveFileName(this, "导出分享文件", "Giftia-presets.json", "JSON (*.json)");
+                QFileDialog::getSaveFileName(this, uiText("导出分享文件"), "Giftia-presets.json", "JSON (*.json)");
             if (!path.isEmpty() && !Presets::write(path, exportData))
-                message("导出失败。");
+                message(uiText("导出失败。"));
         }
     }
     void profileMenu() {
         QMenu menu(this);
-        menu.addAction("保存当前编码预设…", this, [this] { saveProfile(); });
-        menu.addAction("批量导入…", this, [this] { exchange(true); });
-        menu.addAction("批量导出…", this, [this] { exchange(false); });
-        menu.addAction("分享  ·  复制 JSON", this, [this] { exchange(false, true); });
+        menu.addAction(uiText("保存当前编码预设…"), this, [this] { saveProfile(); });
+        menu.addAction(uiText("批量导入…"), this, [this] { exchange(true); });
+        menu.addAction(uiText("批量导出…"), this, [this] { exchange(false); });
+        menu.addAction(uiText("分享  ·  复制 JSON"), this, [this] { exchange(false, true); });
         menu.addSeparator();
-        menu.addAction("刷新预设列表", this, [this] { reloadProfiles(); });
+        menu.addAction(uiText("刷新预设列表"), this, [this] { reloadProfiles(); });
         menu.exec(QCursor::pos());
     }
     bool compat = false, autoUpdate = false, updating = false;
@@ -822,7 +822,7 @@ class Studio final : public QWidget {
         if (updating)
             return;
         updating = true;
-        updaterText = "正在检查、下载并校验…";
+        updaterText = uiText("正在检查、下载并校验…");
         if (updaterLabel)
             updaterLabel->setText(updaterText);
         auto task = new QProcess(this);
@@ -830,7 +830,7 @@ class Studio final : public QWidget {
             updating = false;
             updaterText = QString::fromUtf8(task->readAllStandardOutput()).trimmed();
             if (updaterText.isEmpty())
-                updaterText = "更新中断，已保留当前版本。";
+                updaterText = uiText("更新中断，已保留当前版本。");
             if (!code)
                 localSettings().setValue("ffChecked", QDateTime::currentDateTime());
             if (updaterLabel)
@@ -841,13 +841,49 @@ class Studio final : public QWidget {
         });
         task->start(QCoreApplication::applicationFilePath(), {"--update-ffmpeg"});
     }
+    void changeLanguage(int next) {
+        int old = Language::index().exchange(next);
+        if (old == next) return;
+        localSettings().setValue("language", Language::codes.at(next));
+        // Relabel static controls. Rebuild the active page from the original options.
+        QHash<QString, QString> labels;
+        const auto &table = Language::strings().at(old);
+        for (auto i = table.begin(); i != table.end(); ++i)
+            labels.insert(i.value().toString(), uiText(i.key()));
+        auto translated = [&](QString text) {
+            auto key = text.trimmed();
+            if (!key.isEmpty() && labels.contains(key))
+                text.replace(text.indexOf(key), key.size(), labels.value(key));
+            return text;
+        };
+        setWindowTitle(uiText("Giftia 工具箱"));
+        for (auto w : findChildren<QWidget *>()) {
+            if (auto b = qobject_cast<QAbstractButton *>(w)) b->setText(translated(b->text()));
+            if (auto t = qobject_cast<QLabel *>(w); t && !t->text().isEmpty()) t->setText(translated(t->text()));
+            if (auto e = qobject_cast<QLineEdit *>(w)) e->setPlaceholderText(translated(e->placeholderText()));
+            if (!w->toolTip().isEmpty()) w->setToolTip(translated(w->toolTip()));
+        }
+        for (int i = 0; i < naming->count(); ++i)
+            naming->setItemText(i, translated(naming->itemText(i)));
+        profiles->setItemText(0, uiText("我的预设"));
+        redraw();
+        refreshMedia();
+        updateFooter();
+    }
     void settingsPage(QVBoxLayout *l) {
+        auto language = new QComboBox;
+        language->setObjectName("uiLanguage");
+        language->addItems(Language::names);
+        language->setCurrentIndex(Language::index());
+        l->addWidget(field(uiText("界面语言"), language));
+        connect(language, &QComboBox::activated, this, [this](int i) { changeLanguage(i); });
+        l->addWidget(rule());
         auto styleRow = row();
         l->addLayout(styleRow);
-        styleRow->addWidget(label("外观", "h2"));
+        styleRow->addWidget(label(uiText("外观"), "h2"));
         styleRow->addStretch();
         auto themes = new QComboBox;
-        themes->addItems({"浅色", "深色", "跟随系统"});
+        themes->addItems({uiText("浅色"), uiText("深色"), uiText("跟随系统")});
         themes->setProperty("appearance", true);
         themes->setMinimumWidth(175);
         themes->setCurrentIndex(appearance);
@@ -857,8 +893,8 @@ class Studio final : public QWidget {
             paintTheme(i);
         });
         l->addWidget(rule());
-        l->addWidget(label("编码器与兼容性", "h2"));
-        auto legacy = new QCheckBox("兼容模式（32 位编码器）");
+        l->addWidget(label(uiText("编码器与兼容性"), "h2"));
+        auto legacy = new QCheckBox(uiText("兼容模式（32 位编码器）"));
         legacy->setChecked(compat);
         l->addWidget(legacy);
         connect(legacy, &QCheckBox::clicked, this, [legacy, this](bool on) {
@@ -870,11 +906,11 @@ class Studio final : public QWidget {
             }
             QMessageBox prompt(this);
             prompt.setIcon(QMessageBox::Warning);
-            prompt.setWindowTitle("启用 32 位兼容模式？");
-            prompt.setText("不推荐使用 32 位编码器。此选项仅为兼容历史工作流保留。建议优先使用 64 "
-                           "位编码器，默认推荐 x264 64 位 8-bit。");
-            auto cancel = prompt.addButton("保持 64 位", QMessageBox::RejectRole);
-            auto enable = prompt.addButton("仍然开启", QMessageBox::AcceptRole);
+            prompt.setWindowTitle(uiText("启用 32 位兼容模式？"));
+            prompt.setText(uiText("不推荐使用 32 位编码器。此选项仅为兼容历史工作流保留。建议优先使用 64 ") +
+                           uiText("位编码器，默认推荐 x264 64 位 8-bit。"));
+            auto cancel = prompt.addButton(uiText("保持 64 位"), QMessageBox::RejectRole);
+            auto enable = prompt.addButton(uiText("仍然开启"), QMessageBox::AcceptRole);
             prompt.setDefaultButton(cancel);
             prompt.setEscapeButton(cancel);
             prompt.exec();
@@ -885,13 +921,13 @@ class Studio final : public QWidget {
             compat = true;
             localSettings().setValue("compat", true);
         });
-        l->addWidget(label("内置 x264 / x265 与 AviSynth+ x64。历史兼容模式需另装 32 位工具。", "muted"));
+        l->addWidget(label(uiText("内置 x264 / x265 与 AviSynth+ x64。历史兼容模式需另装 32 位工具。"), "muted"));
         auto avsEnv = new QComboBox;
-        avsEnv->addItem("AviSynth+ x64（推荐）");
+        avsEnv->addItem(uiText("AviSynth+ x64（推荐）"));
         if (QFileInfo::exists(::legacy()) && QFileInfo::exists(tool("AviSynth.dll")))
-            avsEnv->addItems({"原版 32 位 · L-SMASH", "原版 32 位 · FFMS2"});
+            avsEnv->addItems({uiText("原版 32 位 · L-SMASH"), uiText("原版 32 位 · FFMS2")});
         avsEnv->setCurrentIndex(qMax(0, int(Args{"plus", "lw", "ffms"}.indexOf(value("avsSource")))));
-        auto classic = check("classic", "旧版 x264 使用 avs4x26x", true);
+        auto classic = check("classic", uiText("旧版 x264 使用 avs4x26x"), true);
         classic->setEnabled(avsEnv->currentIndex() > 0);
         connect(avsEnv, &QComboBox::activated, this, [this, classic](int i) {
             opt["avsSource"] = Args{"plus", "lw", "ffms"}[i];
@@ -899,32 +935,32 @@ class Studio final : public QWidget {
             localSettings().setValue("avsSource", opt["avsSource"].toString());
         });
         connect(classic, &QCheckBox::clicked, this, [](bool v) { localSettings().setValue("classic", v); });
-        l->addWidget(pairOf(field("AVS 兼容环境", avsEnv), field("原版桥接", classic)));
+        l->addWidget(pairOf(field(uiText("AVS 兼容环境"), avsEnv), field(uiText("原版桥接"), classic)));
         l->addWidget(rule());
-        l->addWidget(button("恢复内置默认压制参数", "rotate-ccw", "flat", [this] { reset->click(); }), 0,
+        l->addWidget(button(uiText("恢复内置默认压制参数"), "rotate-ccw", "flat", [this] { reset->click(); }), 0,
                      Qt::AlignLeft);
         l->addWidget(rule());
-        l->addWidget(label("FFmpeg 自动更新", "h2"));
-        auto automatic = new QCheckBox("每周检查并安装 Gyan 最新稳定完整版");
+        l->addWidget(label(uiText("FFmpeg 自动更新"), "h2"));
+        auto automatic = new QCheckBox(uiText("每周检查并安装 Gyan 最新稳定完整版"));
         automatic->setChecked(autoUpdate);
         l->addWidget(automatic);
         connect(automatic, &QCheckBox::clicked, this, [this](bool on) {
             autoUpdate = on;
             localSettings().setValue("autoUpdate", on);
         });
-        auto currentVersion = QFileInfo(ff()).absolutePath() == home() ? QString("本地基线版本")
+        auto currentVersion = QFileInfo(ff()).absolutePath() == home() ? QString(uiText("本地基线版本"))
                                                                        : QFileInfo(ff()).dir().dirName();
-        l->addWidget(label("当前运行  ·  " + currentVersion + "    /    更新在下次启动时生效", "muted"));
-        updaterLabel = label(updaterText.isEmpty() ? "仅更新 Giftia 的 FFmpeg 和 FFprobe。保留原版 AVS 工具。"
+        l->addWidget(label(uiText("当前运行  ·  ") + currentVersion + uiText("    /    更新在下次启动时生效"), "muted"));
+        updaterLabel = label(updaterText.isEmpty() ? uiText("仅更新 Giftia 的 FFmpeg 和 FFprobe。保留原版 AVS 工具。")
                                                    : updaterText,
                              "tip");
         l->addWidget(updaterLabel);
         auto r = row();
         l->addLayout(r);
-        r->addWidget(button("立即更新", "refresh-cw", "", [this] { checkUpdate(true); }));
-        r->addWidget(button("恢复基线", "rotate-ccw", "", [this, automatic] {
+        r->addWidget(button(uiText("立即更新"), "refresh-cw", "", [this] { checkUpdate(true); }));
+        r->addWidget(button(uiText("恢复基线"), "rotate-ccw", "", [this, automatic] {
             if (updating) {
-                message("更新进行中，请等待完成。");
+                message(uiText("更新进行中，请等待完成。"));
                 return;
             }
             try {
@@ -933,7 +969,7 @@ class Studio final : public QWidget {
                 automatic->setChecked(false);
                 autoUpdate = false;
                 localSettings().setValue("autoUpdate", false);
-                updaterText = "下次启动使用本地基线版本，已关闭自动更新。";
+                updaterText = uiText("下次启动使用本地基线版本，已关闭自动更新。");
                 updaterLabel->setText(updaterText);
             } catch (QString e) {
                 message(e);
@@ -947,17 +983,17 @@ class Studio final : public QWidget {
             l->addWidget(label(r["note"].toString(), "tip"));
         if (interlaced(r)) {
             l->addWidget(field(
-                "隔行扫描  ·  " + QString(bottomFirst(r) ? "下场优先 BFF" : "上场优先 TFF"),
-                choice("scan", {{"deint", "转为逐行（推荐） ·  BWDIF"}, {"keep", "保留隔行  ·  CRT / x264"}})));
+                uiText("隔行扫描  ·  ") + QString(bottomFirst(r) ? uiText("下场优先 BFF") : uiText("上场优先 TFF")),
+                choice("scan", {{"deint", uiText("转为逐行（推荐） ·  BWDIF")}, {"keep", uiText("保留隔行  ·  CRT / x264")}})));
         }
         if (value("avs") == "pr" || isScript(selected()) || value("avs") == "paste")
             return;
-        auto c = check("preCfr", "先用 FFmpeg 转为恒定帧率（CFR）");
+        auto c = check("preCfr", uiText("先用 FFmpeg 转为恒定帧率（CFR）"));
         l->addWidget(c);
         connect(c, &QCheckBox::clicked, this, [this] { redraw(); });
         if (opt["preCfr"].toBool()) {
             l->addWidget(
-                field("CFR 中间文件  ·  CRF 0 / placebo", choice("cfrRate", {{"auto", "自动匹配常用帧率"},
+                field(uiText("CFR 中间文件  ·  CRF 0 / placebo"), choice("cfrRate", {{"auto", uiText("自动匹配常用帧率")},
                                                                              {"24000/1001", "23.976"},
                                                                              {"24", "24"},
                                                                              {"25", "25"},
@@ -967,7 +1003,7 @@ class Studio final : public QWidget {
                                                                              {"60000/1001", "59.94"},
                                                                              {"60", "60"},
                                                                              {"120", "120"}})));
-            l->addWidget(label("先生成无损临时文件，占用较多磁盘和时间。", "muted"));
+            l->addWidget(label(uiText("先生成无损临时文件，占用较多磁盘和时间。"), "muted"));
         }
     }
     Inspector inspector;
@@ -976,18 +1012,18 @@ class Studio final : public QWidget {
     QString mediaSummary(QString file) {
         auto d = inspector.reports.value(file);
         if (d.isEmpty())
-            return "正在分析色彩与帧率…";
+            return uiText("正在分析色彩与帧率…");
         auto mode = d["FrameRate_Mode"].toString();
-        auto color = d["color_space"].toString(d["matrix_coefficients"].toString("矩阵未标记"));
+        auto color = d["color_space"].toString(d["matrix_coefficients"].toString(uiText("矩阵未标记")));
         auto tr = d["color_transfer"].toString();
         if (tr == "smpte2084" || tr == "arib-std-b67")
             color += " · HDR";
         auto space = d["ColorSpace"].toString();
         return (space.isEmpty() ? QString() : space + " " + num(sourceDepth(d)) + "-bit  ·  ") + color +
-               (interlaced(d) ? " · 隔行" : "") + (syncRisk(d) ? " · 同步风险" : "") + "  ·  " +
-               (mode == "CFR"   ? "恒定帧率 CFR"
-                : mode == "VFR" ? "可变帧率 VFR"
-                                : "帧率模式未知");
+               (interlaced(d) ? uiText(" · 隔行") : "") + (syncRisk(d) ? uiText(" · 同步风险") : "") + "  ·  " +
+               (mode == "CFR"   ? uiText("恒定帧率 CFR")
+                : mode == "VFR" ? uiText("可变帧率 VFR")
+                                : uiText("帧率模式未知"));
     }
     void infoPage(QVBoxLayout *l) {
         auto file = selected();
@@ -999,7 +1035,7 @@ class Studio final : public QWidget {
         auto modes = row(group, 3, 2);
         header->addWidget(group);
         for (bool raw : {false, true}) {
-            auto b = button(raw ? "原始模式" : "整理视图", "", "seg", [this, raw] {
+            auto b = button(raw ? uiText("原始模式") : uiText("整理视图"), "", "seg", [this, raw] {
                 rawInfo = raw;
                 redraw();
             });
@@ -1008,12 +1044,12 @@ class Studio final : public QWidget {
             modes->addWidget(b);
         }
         if (file.isEmpty()) {
-            l->addWidget(label("添加素材后，在这里查看视频、音轨与色彩信息。", "tip"));
+            l->addWidget(label(uiText("添加素材后，在这里查看视频、音轨与色彩信息。"), "tip"));
             return;
         }
         inspector.enqueue(file);
         if (!inspector.reports.contains(file)) {
-            l->addWidget(label("正在读取媒体信息…", "muted"));
+            l->addWidget(label(uiText("正在读取媒体信息…"), "muted"));
             return;
         }
         auto d = inspector.reports.value(file);
@@ -1023,10 +1059,10 @@ class Studio final : public QWidget {
             box->setReadOnly(true);
             box->setLineWrapMode(QPlainTextEdit::NoWrap);
             box->setPlainText(
-                raw.isEmpty() ? "没有原始报告。请检查程序目录下的 tools/x64/MediaInfo.dll 和素材格式。" : raw);
+                raw.isEmpty() ? uiText("没有原始报告。请检查程序目录下的 tools/x64/MediaInfo.dll 和素材格式。") : raw);
             box->setMinimumHeight(355);
             l->addWidget(box, 1);
-            auto b = button("复制原始报告", "copy", "", [raw] { QApplication::clipboard()->setText(raw); });
+            auto b = button(uiText("复制原始报告"), "copy", "", [raw] { QApplication::clipboard()->setText(raw); });
             b->setEnabled(!raw.isEmpty());
             l->addWidget(b, 0, Qt::AlignRight);
             return;
@@ -1037,7 +1073,7 @@ class Studio final : public QWidget {
             auto t = d.value(k).toString();
             if (t.isEmpty())
                 t = d.value(alt).toString();
-            return t.isEmpty() ? QString("未标记") : t;
+            return t.isEmpty() ? QString(uiText("未标记")) : t;
         };
         auto groupTitle = [&](QString name) {
             auto h = row();
@@ -1058,39 +1094,39 @@ class Studio final : public QWidget {
         auto pair = [&](QString k, QString v, QString k2, QString v2) {
             l->addWidget(pairOf(cell(k, v), cell(k2, v2)));
         };
-        groupTitle("文件与封装");
+        groupTitle(uiText("文件与封装"));
         auto filename = label(fontMetrics().elidedText(QFileInfo(file).fileName(), Qt::ElideMiddle, 390));
         filename->setToolTip(native(file));
         l->addWidget(filename);
-        pair("封装 / 大小", text("Format") + "  ·  " + fileSize(file), "时长 / 总码率",
+        pair(uiText("封装 / 大小"), text("Format") + "  ·  " + fileSize(file), uiText("时长 / 总码率"),
              text("Duration/String") + "  ·  " + text("OverallBitRate/String"));
         if (d.contains("Width") || d.contains("width")) {
-            groupTitle("视频");
-            pair("画面尺寸", text("Width", "width") + " × " + text("Height", "height"), "编码 / 档次",
+            groupTitle(uiText("视频"));
+            pair(uiText("画面尺寸"), text("Width", "width") + " × " + text("Height", "height"), uiText("编码 / 档次"),
                  text("codec_name").toUpper() + "  ·  " + text("profile", "Format_Profile"));
             auto fm = d["FrameRate_Mode"].toString();
-            pair("帧率模式",
-                 fm == "CFR"   ? "CFR  ·  恒定"
-                 : fm == "VFR" ? "VFR  ·  可变"
-                               : "未知",
-                 "平均帧率", text("FrameRate", "avg_frame_rate") + " fps");
+            pair(uiText("帧率模式"),
+                 fm == "CFR"   ? uiText("CFR  ·  恒定")
+                 : fm == "VFR" ? uiText("VFR  ·  可变")
+                               : uiText("未知"),
+                 uiText("平均帧率"), text("FrameRate", "avg_frame_rate") + " fps");
             if (fm == "VFR")
-                pair("最低帧率", text("FrameRate_Minimum"), "最高帧率", text("FrameRate_Maximum"));
-            pair("视频码率", text("BitRate/String"), "扫描方式", text("ScanType", "field_order"));
-            groupTitle("色彩");
-            pair("色彩空间 / 采样", text("ColorSpace") + "  ·  " + text("ChromaSubsampling"), "像素格式 / 位深",
+                pair(uiText("最低帧率"), text("FrameRate_Minimum"), uiText("最高帧率"), text("FrameRate_Maximum"));
+            pair(uiText("视频码率"), text("BitRate/String"), uiText("扫描方式"), text("ScanType", "field_order"));
+            groupTitle(uiText("色彩"));
+            pair(uiText("色彩空间 / 采样"), text("ColorSpace") + "  ·  " + text("ChromaSubsampling"), uiText("像素格式 / 位深"),
                  text("pix_fmt") + "  ·  " + text("BitDepth") + " bit");
-            pair("色彩原色", text("color_primaries", "colour_primaries"), "转换特性",
+            pair(uiText("色彩原色"), text("color_primaries", "colour_primaries"), uiText("转换特性"),
                  text("color_transfer", "transfer_characteristics"));
             auto range = text("color_range", "colour_range");
-            pair("矩阵系数", text("color_space", "matrix_coefficients"), "量化范围",
-                 range == "tv"   ? "有限范围  ·  TV"
-                 : range == "pc" ? "完整范围  ·  PC"
+            pair(uiText("矩阵系数"), text("color_space", "matrix_coefficients"), uiText("量化范围"),
+                 range == "tv"   ? uiText("有限范围  ·  TV")
+                 : range == "pc" ? uiText("完整范围  ·  PC")
                                  : range);
         }
         auto tracks = d["tracks"].toArray();
         if (!tracks.isEmpty())
-            groupTitle("音频与字幕");
+            groupTitle(uiText("音频与字幕"));
         for (auto track : tracks)
             l->addWidget(label(track.toString()));
     }
@@ -1109,18 +1145,18 @@ class Studio final : public QWidget {
         if (current == 6)
             settingsPage(l);
         if (current == 1) {
-            title("音轨设置");
-            Options formats{{"aac", "FFmpeg  ·  AAC"}, {"copy", "复制原音轨"}, {"none", "移除音轨"}};
+            title(uiText("音轨设置"));
+            Options formats{{"aac", "FFmpeg  ·  AAC"}, {"copy", uiText("复制原音轨")}, {"none", uiText("移除音轨")}};
             if (QFileInfo::exists(tool("neroAacEnc.exe")))
-                formats.prepend({"nero", "Nero AAC  ·  原版 LC"});
+                formats.prepend({"nero", uiText("Nero AAC  ·  原版 LC")});
             auto audio = choice("audio", formats, true);
             auto rate = integer("abr", 16, 512, " kbps");
             rate->setEnabled(value("audio") != "none" && value("audio") != "copy");
-            l->addWidget(pairOf(field("音频处理", audio), field("音频码率", rate), 3, 2));
-            l->addWidget(field("替换音轨", browse("external", "使用源文件音轨", "音频或视频 (*.*)")));
-            hint("单独导入 AVS 时，默认只压视频。脚本带声音可在 AVS 栏启用脚本音频，或在此指定外部音轨。");
+            l->addWidget(pairOf(field(uiText("音频处理"), audio), field(uiText("音频码率"), rate), 3, 2));
+            l->addWidget(field(uiText("替换音轨"), browse("external", uiText("使用源文件音轨"), uiText("音频或视频 (*.*)"))));
+            hint(uiText("单独导入 AVS 时，默认只压视频。脚本带声音可在 AVS 栏启用脚本音频，或在此指定外部音轨。"));
             l->addWidget(rule());
-            title("常用音频码率");
+            title(uiText("常用音频码率"));
             auto r = row();
             l->addLayout(r);
             for (auto n : {128, 192, 256, 320})
@@ -1130,115 +1166,119 @@ class Studio final : public QWidget {
                 }));
         }
         if (current == 2) {
-            title("字幕合成");
+            title(uiText("字幕合成"));
             l->addWidget(field(
-                "烧录到画面",
-                choice("subMode", {{"off", "关闭"}, {"manual", "指定字幕文件"}, {"auto", "自动匹配同名字幕"}},
+                uiText("烧录到画面"),
+                choice("subMode", {{"off", uiText("关闭字幕")}, {"manual", uiText("指定字幕文件")}, {"auto", uiText("自动匹配同名字幕")}},
                        true)));
-            l->addWidget(field("渲染器", choice("subRenderer",
-                                                {{"ffmpeg", "FFmpeg · libass（默认）"},
-                                                 {"stable", "AVS · xy-VSFilter 稳定版 20261216"},
-                                                 {"classic", "AVS · 经典 TextSub（开发版）"},
-                                                 {"libass", "AVS · TextSubLibass（开发版）"},
-                                                 {"mod", "AVS · TextSubMod 特效（开发版）"},
-                                                 {"vob", "AVS · VobSub / DVD 位图（开发版）"}},
+            l->addWidget(field(uiText("渲染器"), choice("subRenderer",
+                                                {{"ffmpeg", uiText("FFmpeg · libass（默认）")},
+                                                 {"stable", uiText("AVS · xy-VSFilter 稳定版 20261216")},
+                                                 {"classic", uiText("AVS · 经典 TextSub（开发版）")},
+                                                 {"libass", uiText("AVS · TextSubLibass（开发版）")},
+                                                 {"mod", uiText("AVS · TextSubMod 特效（开发版）")},
+                                                 {"vmoe", uiText("AVS · Vmoe 扩展特效")},
+                                                 {"vmoeRGB", uiText("AVS · Vmoe 玻璃与光效（SDR）")},
+                                                 {"vob", uiText("AVS · VobSub / DVD 位图（开发版）")}},
                                                 true)));
             if (value("subMode") == "manual")
-                l->addWidget(field("字幕文件",
-                                   browse("sub", "选择文本字幕或 DVD 索引", "字幕 (*.ass *.srt *.ssa *.idx)")));
-            hint("可直接拖入字幕文件。队列按文件名依次匹配同名、.sc、.chs、.tc、.cht、.en、.jp "
-                 "后缀。未匹配时跳过字幕。");
+                l->addWidget(field(uiText("字幕文件"),
+                                   browse("sub", uiText("选择文本字幕或 DVD 索引"), uiText("字幕 (*.ass *.srt *.ssa *.idx)"))));
+            hint(uiText("可直接拖入字幕文件。队列按文件名依次匹配同名、.sc、.chs、.tc、.cht、.en、.jp ") +
+                 uiText("后缀。未匹配时跳过字幕。"));
             if (value("subRenderer", "ffmpeg") != "ffmpeg") {
                 hint(value("subRenderer") == "vob"
-                         ? "选择 .idx 并保留同名 .sub。自动匹配时仅查找 .idx。"
-                         : "ASS / SSA / SRT · 特效字幕可选 Mod，标准 ASS 可选 Libass。");
-                hint("使用 AviSynth+ x64，普通视频自动搭桥，先渲染再缩放。可用于 x264、NVEncC、PR "
-                     "和已有脚本。VFR 建议先转固定帧率。");
+                         ? uiText("选择 .idx 并保留同名 .sub。自动匹配时仅查找 .idx。")
+                         : uiText("ASS / SSA / SRT · 特效字幕可选 Mod，标准 ASS 可选 Libass。"));
+                hint(uiText("使用 AviSynth+ x64，普通视频自动搭桥，先渲染再缩放。可用于 x264、NVEncC、PR ") +
+                     uiText("和已有脚本。VFR 建议先转固定帧率。"));
                 const QString family = value("subRenderer") == "stable" ? "stable" : "bbedd97";
-                if (!QFileInfo::exists(home() + "/filters/xy/" + family + "/VSFilter.dll"))
-                    hint("未安装此版本的 VSFilter.dll，请参照构建说明。");
+                if (value("subRenderer").startsWith("vmoe"))
+                    hint(uiText("仅加载可信字幕。Vmoe 支持脚本自定义标签。玻璃与光效模式在 SDR 视频上进行 RGB32 混合。"));
+                else if (!QFileInfo::exists(home() + "/filters/xy/" + family + "/VSFilter.dll"))
+                    hint(uiText("未安装此版本的 VSFilter.dll，请参照构建说明。"));
             } else
-                hint("FFmpeg 在缩放后烧录字幕，支持 CPU、显卡与 AVS 输入。");
+                hint(uiText("FFmpeg 在缩放后烧录字幕，支持 CPU、显卡与 AVS 输入。"));
         }
         if (current == 3) {
-            title("AviSynth 帧服务器");
-            l->addWidget(field("输入方式", choice("avs",
-                                                  {{"off", "自动  ·  直接输入 / 打开 .avs"},
+            title(uiText("AviSynth 帧服务器"));
+            l->addWidget(field(uiText("输入方式"), choice("avs",
+                                                  {{"off", uiText("自动  ·  直接输入 / 打开 .avs")},
                                                    {"pr", "Premiere Pro  ·  DebugMode FrameServer"},
-                                                   {"bridge", "视频自动搭桥  ·  追加滤镜"},
-                                                   {"paste", "原版模式  ·  粘贴完整 AVS"}},
+                                                   {"bridge", uiText("视频自动搭桥  ·  追加滤镜")},
+                                                   {"paste", uiText("原版模式  ·  粘贴完整 AVS")}},
                                                   true)));
             if (value("avs") == "pr") {
                 bool found = QFileInfo::exists("C:/Windows/System32/dfsc.dll") &&
                              QFileInfo::exists(
                                  "C:/Program Files/Adobe/Common/Plug-ins/7.0/MediaCore/dfscPremiereOut.prm");
-                l->addWidget(label(found ? "已检测到 DebugMode 和 Premiere 导出插件"
-                                         : "尚未检测到完整的 FrameServer 安装",
+                l->addWidget(label(found ? uiText("已检测到 DebugMode 和 Premiere 导出插件")
+                                         : uiText("尚未检测到完整的 FrameServer 安装"),
                                    "accent"));
-                hint("在 PR 的 SDR Rec.709 序列中导出 DebugMode FrameServer，选择 "
-                     "RGB32。保持服务开启，把生成的标记 AVI 拖到左侧，全部任务结束后再停止服务。");
-                l->addWidget(check("prAudio", "读取标记 AVI 中的音频（无声序列请关闭）", true));
-                l->addWidget(field("附加 AVS 滤镜", multi("filter", "例如  Sharpen(0.2)", 72)));
+                hint(uiText("在 PR 的 SDR Rec.709 序列中导出 DebugMode FrameServer，选择 ") +
+                     uiText("RGB32。保持服务开启，把生成的标记 AVI 拖到左侧，全部任务结束后再停止服务。"));
+                l->addWidget(check("prAudio", uiText("读取标记 AVI 中的音频（无声序列请关闭）"), true));
+                l->addWidget(field(uiText("附加 AVS 滤镜"), multi("filter", uiText("例如  Sharpen(0.2)"), 72)));
             } else {
                 l->addWidget(label(value("avsSource", "plus") == "plus" ? "AviSynth+ x64  ·  FFMS2"
-                                                                        : "原版 32 位环境  ·  可在设置中更改",
+                                                                        : uiText("原版 32 位环境  ·  可在设置中更改"),
                                    "muted"));
                 if (value("avs") == "paste") {
-                    l->addWidget(field("完整脚本  ·  {input} 为源文件，{plugins} 为旧版插件目录",
-                                       multi("script", "在这里粘贴可信的 AVS 脚本", 150)));
-                    l->addWidget(button("以独立脚本作为素材", "file-code", "soft", [this] {
+                    l->addWidget(field(uiText("完整脚本  ·  {input} 为源文件，{plugins} 为旧版插件目录"),
+                                       multi("script", uiText("在这里粘贴可信的 AVS 脚本"), 150)));
+                    l->addWidget(button(uiText("以独立脚本作为素材"), "file-code", "soft", [this] {
                         setQueue(false);
                         single = userScript();
                         refreshMedia();
                     }));
                 }
                 if (value("avs") == "bridge") {
-                    l->addWidget(field("在源滤镜和 ConvertToYV12 后追加",
+                    l->addWidget(field(uiText("在源滤镜和 ConvertToYV12 后追加"),
                                        multi("filter", "Crop(0,0,0,0)\n# LanczosResize(1280,720)", 100)));
                     if (QFileInfo::exists(tool("avs/plugins/QTGMC-3.32.avsi")))
-                        l->addWidget(button("插入原版 QTGMC 模板", "plus", "", [this] {
+                        l->addWidget(button(uiText("插入原版 QTGMC 模板"), "plus", "", [this] {
                         opt["filter"] = value("filter") + "\nImport(\"" +
                                         native(tool("avs/plugins/QTGMC-3.32.avsi")) +
                                         "\")\nQTGMC(preset=\"Medium\",fpsdivisor=2)";
                         redraw();
                     }));
                 }
-                l->addWidget(check("scriptSound", "独立 AVS 带音频时，读取脚本音轨"));
-                hint("自动桥接面向 SDR Rec.709。旧插件请选择 32 位环境。外部脚本需自行返回 Rec.709 "
-                     "有限范围画面，请仅使用可信脚本。");
+                l->addWidget(check("scriptSound", uiText("独立 AVS 带音频时，读取脚本音轨")));
+                hint(uiText("自动桥接面向 SDR Rec.709。旧插件请选择 32 位环境。外部脚本需自行返回 Rec.709 ") +
+                     uiText("有限范围画面，请仅使用可信脚本。"));
             }
             l->addWidget(label("RGB32 → YV12  ·  BT.709  ·  Limited  ·  Y4M", "accent"));
         }
         if (current == 4) {
-            title("FFmpeg 工具");
-            l->addWidget(field("输出任务", choice("op",
-                                                  {{"encode", "常规视频压制"},
-                                                   {"remux", "无损转封装"},
-                                                   {"mux", "合并视频与外部音轨"},
-                                                   {"video", "仅提取视频流"},
-                                                   {"audio", "音频转 AAC / M4A"},
-                                                   {"mp3", "音频转 MP3"},
-                                                   {"wav", "提取无损 PCM / WAV"},
-                                                   {"trim", "按时间快速剪切"},
-                                                   {"poster", "一图流  ·  图片配音频"},
-                                                   {"black", "黑屏音频视频"},
-                                                   {"gif", "生成 GIF 动图"},
-                                                   {"frame", "提取 PNG 截图"}},
+            title(uiText("FFmpeg 工具"));
+            l->addWidget(field(uiText("输出任务"), choice("op",
+                                                  {{"encode", uiText("常规视频压制")},
+                                                   {"remux", uiText("无损转封装")},
+                                                   {"mux", uiText("合并视频与外部音轨")},
+                                                   {"video", uiText("仅提取视频流")},
+                                                   {"audio", uiText("音频转 AAC / M4A")},
+                                                   {"mp3", uiText("音频转 MP3")},
+                                                   {"wav", uiText("提取无损 PCM / WAV")},
+                                                   {"trim", uiText("按时间快速剪切")},
+                                                   {"poster", uiText("一图流  ·  图片配音频")},
+                                                   {"black", uiText("黑屏音频视频")},
+                                                   {"gif", uiText("生成 GIF 动图")},
+                                                   {"frame", uiText("提取 PNG 截图")}},
                                                   true)));
             auto op = value("op");
             if (op == "mux")
-                l->addWidget(field("外部音轨", browse("external", "请选择音轨", "音频或视频 (*.*)")));
+                l->addWidget(field(uiText("外部音轨"), browse("external", uiText("请选择音轨"), uiText("音频或视频 (*.*)"))));
             if (op == "poster")
                 l->addWidget(
-                    field("封面图", browse("poster", "请选择图片", "图片 (*.png *.webp *.jpg *.jpeg)")));
+                    field(uiText("封面图"), browse("poster", uiText("请选择图片"), uiText("图片 (*.png *.webp *.jpg *.jpeg)"))));
             if (op == "trim" || op == "frame")
-                l->addWidget(field("开始位置（秒）", decimal("start", 1e7, 3)));
+                l->addWidget(field(uiText("开始位置（秒）"), decimal("start", 1e7, 3)));
             if (op == "trim")
-                l->addWidget(field("结束位置（秒）", decimal("end", 1e7, 3)));
+                l->addWidget(field(uiText("结束位置（秒）"), decimal("end", 1e7, 3)));
             if (Args{"audio", "mp3", "black", "poster"}.contains(op))
-                l->addWidget(field("音频码率", integer("abr", 16, 512, " kbps")));
+                l->addWidget(field(uiText("音频码率"), integer("abr", 16, 512, " kbps")));
             hint(
-                "独立工具使用左侧素材和输出目录，可批量处理。快速剪切按关键帧定位。切回「视频」恢复常规压制。");
+                uiText("独立工具使用左侧素材和输出目录，可批量处理。快速剪切按关键帧定位。切回「视频」恢复常规压制。"));
         }
         l->addStretch();
         scroll->setWidget(page);
@@ -1255,14 +1295,14 @@ class Studio final : public QWidget {
             return;
         auto name = QFileInfo(item->data(Qt::UserRole).toString()).fileName();
         QString mode = value("mode");
-        QString size = value("size") == "source"   ? "原尺寸"
+        QString size = value("size") == "source"   ? uiText("原尺寸")
                        : value("size") == "custom" ? num(opt["w"].toInt()) + "×" + num(opt["h"].toInt())
                                                    : value("size") + "p";
         QString detail = mode == "crf"           ? "x264  ·  CRF " + QString::number(opt["crf"].toDouble())
                          : mode == "abr"         ? "x264  ·  " + num(opt["rate"].toInt()) + "k"
                          : mode == "uhd"         ? "x264  ·  CRF 18"
-                         : mode == "nvFast"      ? "NVEnc 极速"
-                         : mode == "bili"        ? "B 站 6000"
+                         : mode == "nvFast"      ? uiText("NVEnc 极速")
+                         : mode == "bili"        ? uiText("B 站 6000")
                          : mode == "nvBili"      ? "NVEnc 6000"
                          : mode.startsWith("nv") ? "NVEnc " + mode.mid(2)
                                                  : mode;
@@ -1298,14 +1338,14 @@ class Studio final : public QWidget {
         Json batch = opt;
         if (sizeOnly) {
             QDialog d(this);
-            d.setWindowTitle("批量分辨率");
+            d.setWindowTitle(uiText("批量分辨率"));
             d.resize(425, 220);
             auto l = col(&d, 20);
             l->addWidget(
-                label("建议保留各自的源分辨率。选择固定尺寸将等比缩放并补边，包含 B 站与 4K 预设。", "tip"));
+                label(uiText("建议保留各自的源分辨率。选择固定尺寸将等比缩放并补边，包含 B 站与 4K 预设。"), "tip"));
             QComboBox *sizes = new QComboBox;
-            sizes->addItems({"保留各自原分辨率（推荐）", "720p  ·  1280 × 720", "1080p  ·  1920 × 1080",
-                             "4K  ·  3840 × 2160", "自定义宽高"});
+            sizes->addItems({uiText("保留各自原分辨率（推荐）"), "720p  ·  1280 × 720", "1080p  ·  1920 × 1080",
+                             "4K  ·  3840 × 2160", uiText("自定义宽高")});
             l->addWidget(sizes);
             auto x = new QSpinBox, y = new QSpinBox;
             for (auto c : {x, y}) {
@@ -1321,19 +1361,19 @@ class Studio final : public QWidget {
             auto r = row();
             l->addLayout(r);
             r->addStretch();
-            r->addWidget(button("取消", "", "", [&] { d.reject(); }));
-            r->addWidget(button("应用到全部", "check", "primary", [&] { d.accept(); }));
+            r->addWidget(button(uiText("取消"), "", "", [&] { d.reject(); }));
+            r->addWidget(button(uiText("应用到全部"), "check", "primary", [&] { d.accept(); }));
             if (!d.exec())
                 return;
             if ((x->value() % 2 || y->value() % 2) && sizes->currentIndex() == 4) {
-                message("宽高必须为偶数，未修改队列。");
+                message(uiText("宽高必须为偶数，未修改队列。"));
                 return;
             }
             batch["size"] = Args{"source", "720", "1080", "2160", "custom"}[sizes->currentIndex()];
             batch["w"] = x->value();
             batch["h"] = y->value();
-        } else if (QMessageBox::question(this, "覆盖队列参数",
-                                         "将当前设置用于全部未完成任务？保留各自的文件名。") !=
+        } else if (QMessageBox::question(this, uiText("覆盖队列参数"),
+                                         uiText("将当前设置用于全部未完成任务？保留各自的文件名。")) !=
                    QMessageBox::Yes)
             return;
         auto assign = [&](Json previous) {
@@ -1356,7 +1396,7 @@ class Studio final : public QWidget {
         }
         opt["parallel"] = batch["parallel"];
         useRow(list->currentItem());
-        status->setText(sizeOnly ? "已统一分辨率设置" : "已应用通用参数");
+        status->setText(sizeOnly ? uiText("已统一分辨率设置") : uiText("已应用通用参数"));
     }
     void setQueue(bool yes) {
         if (yes && queue) {
@@ -1459,7 +1499,7 @@ class Studio final : public QWidget {
                 single = path;
         }
         if (duplicates)
-            message("已跳过 " + num(duplicates) + " 个重复文件。");
+            message(uiText("已跳过 ") + num(duplicates) + uiText(" 个重复文件。"));
         if (current == 5)
             redraw();
         if (!queue && inputs.size() == 1 && suffix(inputs[0]) == "avi") {
@@ -1474,15 +1514,15 @@ class Studio final : public QWidget {
     }
     void pick() {
         addMedia(QFileDialog::getOpenFileNames(
-            this, "添加素材", {},
-            "媒体文件 (*.mp4 *.mkv *.mov *.webm *.avi *.mxf *.ts *.m2ts *.avs *.flv *.mpg *.mpeg *.m4v *.wmv "
-            "*.vob *.wav *.flac *.mp3 *.m4a *.aac *.ogg *.opus *.ass *.ssa *.srt *.idx);;全部文件 (*.*)"));
+            this, uiText("添加素材"), {},
+            uiText("媒体文件 (*.mp4 *.mkv *.mov *.webm *.avi *.mxf *.ts *.m2ts *.avs *.flv *.mpg *.mpeg *.m4v *.wmv ") +
+            uiText("*.vob *.wav *.flac *.mp3 *.m4a *.aac *.ogg *.opus *.ass *.ssa *.srt *.idx);;全部文件 (*.*)")));
     }
     void refreshMedia() {
         int token = ++generation;
         meta = {};
-        mediaTitle->setText(queue ? "任务队列" : "输入素材");
-        add->setText(queue ? " 添加文件" : single.isEmpty() ? " 打开文件" : " 更换文件");
+        mediaTitle->setText(queue ? uiText("任务队列") : uiText("输入素材"));
+        add->setText(queue ? uiText(" 添加文件") : single.isEmpty() ? uiText(" 打开文件") : uiText(" 更换文件"));
         count->setText(num(list->count()));
         count->setVisible(queue);
         mediaBox->removeWidget(list);
@@ -1509,13 +1549,13 @@ class Studio final : public QWidget {
             };
             r->addWidget(button("", "arrow-up", "flat", [move] { move(-1); }));
             r->addWidget(button("", "arrow-down", "flat", [move] { move(1); }));
-            r->addWidget(button("移除", "x", "flat", [this] {
+            r->addWidget(button(uiText("移除"), "x", "flat", [this] {
                 delete list->takeItem(list->currentRow());
                 refreshMedia();
                 updateFooter();
             }));
             r->addStretch();
-            r->addWidget(button("清空", "trash-2", "flat", [this] {
+            r->addWidget(button(uiText("清空"), "trash-2", "flat", [this] {
                 list->clear();
                 refreshMedia();
                 updateFooter();
@@ -1523,10 +1563,10 @@ class Studio final : public QWidget {
             auto options = panel();
             auto opts = row(options, 0, 8);
             mediaBox->addWidget(options);
-            opts->addWidget(button("应用到全部", "copy", "soft", [this] { applyOptions(false); }));
-            opts->addWidget(button("批量分辨率", "scan", "", [this] { applyOptions(true); }));
+            opts->addWidget(button(uiText("应用到全部"), "copy", "soft", [this] { applyOptions(false); }));
+            opts->addWidget(button(uiText("批量分辨率"), "scan", "", [this] { applyOptions(true); }));
             opts->addStretch();
-            auto t = label("选中一项独立编辑，推荐保留各自的原分辨率。", "muted");
+            auto t = label(uiText("选中一项独立编辑，推荐保留各自的原分辨率。"), "muted");
             t->setWordWrap(true);
             mediaBox->addWidget(t);
             return;
@@ -1538,11 +1578,11 @@ class Studio final : public QWidget {
             auto image = label("");
             image->setPixmap(picture("drop", {201, 115}));
             l->addWidget(image, 0, Qt::AlignCenter);
-            l->addWidget(label(queue ? "拖入多个文件或文件夹" : "拖入视频或点击选择文件", "h2"), 0,
+            l->addWidget(label(queue ? uiText("拖入多个文件或文件夹") : uiText("拖入视频或点击选择文件"), "h2"), 0,
                          Qt::AlignCenter);
-            l->addWidget(label("MP4、MOV、MKV、AVI、AVS 等格式", "muted"), 0, Qt::AlignCenter);
+            l->addWidget(label(uiText("MP4、MOV、MKV、AVI、AVS 等格式"), "muted"), 0, Qt::AlignCenter);
             l->addSpacing(10);
-            l->addWidget(button(" 选择素材", "file-plus-2", "soft", [this] { pick(); }), 0, Qt::AlignCenter);
+            l->addWidget(button(uiText(" 选择素材"), "file-plus-2", "soft", [this] { pick(); }), 0, Qt::AlignCenter);
             l->addStretch();
             mediaBox->addWidget(drop, 1);
             return;
@@ -1552,7 +1592,7 @@ class Studio final : public QWidget {
         if (current == 0)
             redraw();
         auto thumb = new Preview;
-        thumb->setText("正在分析素材…");
+        thumb->setText(uiText("正在分析素材…"));
         thumb->setAlignment(Qt::AlignCenter);
         thumb->setMinimumHeight(90);
         thumb->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
@@ -1582,7 +1622,7 @@ class Studio final : public QWidget {
         auto suggest = row();
         c->addLayout(suggest);
         if (isScript(single) || value("avs") == "pr") {
-            thumb->setText(isScript(single) ? "AVS   /   压制时加载脚本" : "Premiere Pro   /   AVS 帧服务器");
+            thumb->setText(isScript(single) ? uiText("AVS   /   压制时加载脚本") : uiText("Premiere Pro   /   AVS 帧服务器"));
             return;
         }
         auto p = new QProcess(this);
@@ -1595,17 +1635,17 @@ class Studio final : public QWidget {
             desc->setText(meta.summary() + "   ·   " + fileSize(path) + "   ·   " +
                           QTime(0, 0).addSecs(int(meta.seconds)).toString("HH:mm:ss"));
             if (!meta.width) {
-                thumb->setText(meta.audio ? "音频素材" : "未能读取视频信息");
+                thumb->setText(meta.audio ? uiText("音频素材") : uiText("未能读取视频信息"));
                 return;
             }
             bool large = qMax(meta.width, meta.height) >= 3840 || qMin(meta.width, meta.height) >= 2160;
-            suggest->addWidget(label("推荐", "accent"));
+            suggest->addWidget(label(uiText("推荐"), "accent"));
             if (large) {
-                suggest->addWidget(button("高画质  ·  CRF 18", "cpu", "soft", [this] { changeMode("uhd"); }));
-                suggest->addWidget(button("极速  ·  NVEnc", "zap", "", [this] { changeMode("nvFast"); }));
+                suggest->addWidget(button(uiText("高画质  ·  CRF 18"), "cpu", "soft", [this] { changeMode("uhd"); }));
+                suggest->addWidget(button(uiText("极速  ·  NVEnc"), "zap", "", [this] { changeMode("nvFast"); }));
             } else
                 suggest->addWidget(
-                    button(meta.fps > 60.001 ? "B 站 6000  ·  转 60 fps" : "B 站 1080p  ·  6000 kbps", "video",
+                    button(meta.fps > 60.001 ? uiText("B 站 6000  ·  转 60 fps") : uiText("B 站 1080p  ·  6000 kbps"), "video",
                            "soft", [this] {
                                opt["cap"] = true;
                                changeMode(value("mode").startsWith("nv") ? "nvBili" : "bili");
@@ -1621,7 +1661,7 @@ class Studio final : public QWidget {
                     thumb->clear();
                     thumb->setFrame(px);
                 } else
-                    thumb->setText("无预览画面");
+                    thumb->setText(uiText("无预览画面"));
             });
             pic->start(ff(),
                        {"-v", "error", "-ss", QString::number(qMin(meta.seconds * .15, 8.)), "-i", path,
@@ -1637,35 +1677,35 @@ class Studio final : public QWidget {
         if (queue)
             storeRow(list->currentItem());
         bool encode = value("op") == "encode";
-        start->setText(queue ? "  开始队列" : encode ? "  开始压制" : "  执行工具");
+        start->setText(queue ? uiText("  开始队列") : encode ? uiText("  开始压制") : uiText("  执行工具"));
         start->setEnabled(!selected().isEmpty());
         auto mode = value("mode");
         QString fmt = mode.startsWith("nv") ? "NVEncC" : mode == "x265" ? "x265" : "x264";
         QString detail = mode == "crf" || mode == "x265" ? "CRF " + QString::number(opt["crf"].toDouble())
                          : mode == "uhd"                 ? "CRF 18"
                          : mode == "abr"                 ? num(opt["rate"].toInt()) + " kbps"
-                         : mode == "nvFast"              ? "P1 高速"
-                         : mode == "custom"              ? "自定义"
+                         : mode == "nvFast"              ? uiText("P1 高速")
+                         : mode == "custom"              ? uiText("自定义")
                          : mode.endsWith("000")          ? mode.mid(2) + " kbps"
                                                          : "6000 kbps";
         if (mode.startsWith("nv") && opt["rawNv"].toBool())
-            detail = "原生模式";
+            detail = uiText("原生模式");
         summary->setText(encode ? fmt + "   ·   " + detail + "   ·   " + value("container").toUpper()
                                 : "FFmpeg  /  " + value("op"));
-        status->setText(queue              ? "队列  ·  " + num(list->count()) + " 个文件"
-                        : single.isEmpty() ? "等待添加素材"
-                                           : "准备就绪");
+        status->setText(queue              ? uiText("队列  ·  ") + num(list->count()) + uiText(" 个文件")
+                        : single.isEmpty() ? uiText("等待添加素材")
+                                           : uiText("准备就绪"));
         phase->clear();
         progress->setValue(0);
     }
     void preview() {
         if (busy) {
-            message("任务运行中，完成后可预览命令。");
+            message(uiText("任务运行中，完成后可预览命令。"));
             return;
         }
         auto file = selected();
         if (file.isEmpty()) {
-            message("请先添加素材。");
+            message(uiText("请先添加素材。"));
             return;
         }
         QString text;
@@ -1676,8 +1716,8 @@ class Studio final : public QWidget {
                 media = inspect(file, probeControl);
             }
             for (auto j : expand(file, opt))
-                text += prepare(j, media, home() + "/<临时目录>").display() + "\n";
-            dialog("执行命令预览  ·  " + QFileInfo(file).fileName(), text);
+                text += prepare(j, media, home() + uiText("/<临时目录>")).display() + "\n";
+            dialog(uiText("执行命令预览  ·  ") + QFileInfo(file).fileName(), text);
         } catch (QString e) {
             message(e);
         }
@@ -1737,18 +1777,18 @@ class Studio final : public QWidget {
                     const auto stamp = outputVersion(path);
                     if (!taken && (same || original.exists())) {
                         QMessageBox box(this);
-                        box.setWindowTitle("文件已存在");
+                        box.setWindowTitle(uiText("文件已存在"));
                         box.setTextFormat(Qt::PlainText);
                         box.setIcon(QMessageBox::Warning);
                         bool safe = !same && !stamp.isEmpty();
-                        box.setText(same   ? "输出与输入素材重名，是否另存一份？"
-                                    : safe ? "文件已存在，是否覆盖？"
-                                           : "该目标无法安全覆盖，是否另存一份？");
-                        box.setInformativeText(native(path) + (safe ? "\n新成品校验成功后才会替换旧文件。"
-                                                                    : "\n原文件将保持不变。"));
-                        auto keep = box.addButton("保留两份", QMessageBox::AcceptRole);
-                        auto cancel = box.addButton("取消", QMessageBox::RejectRole);
-                        auto replace = safe ? box.addButton("覆盖", QMessageBox::DestructiveRole) : nullptr;
+                        box.setText(same   ? uiText("输出与输入素材重名，是否另存一份？")
+                                    : safe ? uiText("文件已存在，是否覆盖？")
+                                           : uiText("该目标无法安全覆盖，是否另存一份？"));
+                        box.setInformativeText(native(path) + (safe ? uiText("\n新成品校验成功后才会替换旧文件。")
+                                                                    : uiText("\n原文件将保持不变。")));
+                        auto keep = box.addButton(uiText("保留两份"), QMessageBox::AcceptRole);
+                        auto cancel = box.addButton(uiText("取消"), QMessageBox::RejectRole);
+                        auto replace = safe ? box.addButton(uiText("覆盖"), QMessageBox::DestructiveRole) : nullptr;
                         box.setDefaultButton(keep);
                         box.setEscapeButton(cancel);
                         box.exec();
@@ -1762,7 +1802,7 @@ class Studio final : public QWidget {
                     if (taken) {
                         for (int n = 2;; ++n) {
                             if (n > 10000)
-                                throw QString("同名文件过多，请修改输出名称。");
+                                throw QString(uiText("同名文件过多，请修改输出名称。"));
                             path = original.absolutePath() + "/" + original.completeBaseName() + " (" + num(n) +
                                    ")." + original.suffix();
                             if (!QFileInfo::exists(path) && !allocated.contains(key(path)) &&
@@ -1784,7 +1824,7 @@ class Studio final : public QWidget {
             return;
         auto file = selected();
         try {
-            auto sample = file.isEmpty() ? QString("源文件名.mp4") : file;
+            auto sample = file.isEmpty() ? QString(uiText("源文件名.mp4")) : file;
             auto jobs = expand(sample, opt);
             if (jobs.isEmpty())
                 return;
@@ -1859,7 +1899,7 @@ class Studio final : public QWidget {
         }
         refreshMedia();
         updateFooter();
-        status->setText(count ? "已退回 " + num(count) + " 项，可修改后重试" : "未完成项已在队列中");
+        status->setText(count ? uiText("已退回 ") + num(count) + uiText(" 项，可修改后重试") : uiText("未完成项已在队列中"));
     }
     void mount(TaskRun *run, bool separate) {
         auto card = run->view(this, false, [this, run] { returnToQueue(run); }, [this] { manageTasks(); });
@@ -1877,10 +1917,10 @@ class Studio final : public QWidget {
         auto l = col(management, 20);
         auto top = row();
         l->addLayout(top);
-        top->addWidget(label("任务管理", "h2"));
+        top->addWidget(label(uiText("任务管理"), "h2"));
         top->addWidget(managerSummary = label("", "accent"));
         top->addStretch();
-        top->addWidget(button("清理已完成", "trash-2", "flat", [this] {
+        top->addWidget(button(uiText("清理已完成"), "trash-2", "flat", [this] {
             for (auto t : entries.keys())
                 if (t->finished && !t->floating && !t->console && !t->errorWindow) {
                     TaskRun::all.removeOne(t);
@@ -1889,7 +1929,7 @@ class Studio final : public QWidget {
                 }
             noTasks->setVisible(entries.isEmpty());
         }));
-        top->addWidget(button("添加新任务", "plus", "primary", [this] {
+        top->addWidget(button(uiText("添加新任务"), "plus", "primary", [this] {
             if (busy)
                 return;
             manageTasks(false);
@@ -1902,7 +1942,7 @@ class Studio final : public QWidget {
         auto container = panel();
         area->setWidget(container);
         cards = col(container, 2);
-        noTasks = label("当前没有任务。可在单文件或队列中添加素材。", "tip");
+        noTasks = label(uiText("当前没有任务。可在单文件或队列中添加素材。"), "tip");
         cards->addWidget(noTasks);
         cards->addStretch();
         management->hide();
@@ -1917,10 +1957,10 @@ class Studio final : public QWidget {
                     else
                         waiting += n;
                 }
-            managerSummary->setText("运行 " + num(running) + "    等待 " + num(waiting) + "    暂停 " +
+            managerSummary->setText(uiText("运行 ") + num(running) + uiText("    等待 ") + num(waiting) + uiText("    暂停 ") +
                                     num(paused));
-            managerButton->setText(active ? "任务管理  " + num(running) + "/" + num(running + waiting + paused)
-                                          : "任务管理");
+            managerButton->setText(active ? uiText("任务管理  ") + num(running) + "/" + num(running + waiting + paused)
+                                          : uiText("任务管理"));
             managerButton->setToolTip(managerSummary->text());
             if (!busy && !TaskRun::all.isEmpty()) {
                 auto t = TaskRun::all.first();
@@ -1932,7 +1972,7 @@ class Studio final : public QWidget {
                 if (!t->output.isEmpty())
                     lastOutput = t->output;
                 if (active) {
-                    status->setText("运行 " + num(running) + " 项  ·  " +
+                    status->setText(uiText("运行 ") + num(running) + uiText(" 项  ·  ") +
                                     fontMetrics().elidedText(t->summary(), Qt::ElideRight, 219));
                     phase->clear();
                     progress->setValue(t->percent);
@@ -1964,7 +2004,7 @@ class Studio final : public QWidget {
                 if (!list->item(i)->data(Qt::UserRole + 1).toBool())
                     files << list->item(i)->data(Qt::UserRole).toString();
             if (files.isEmpty()) {
-                message("队列已全部完成。如需重新压制，请移除后重新添加。");
+                message(uiText("队列已全部完成。如需重新压制，请移除后重新添加。"));
                 return;
             }
             for (int i = list->count() - 1; i >= 0; --i)
@@ -1976,7 +2016,7 @@ class Studio final : public QWidget {
         if (files.isEmpty())
             return;
         if (value("op") != "encode" && value("avs") == "pr") {
-            message("帧服务器请切回视频压制。");
+            message(uiText("帧服务器请切回视频压制。"));
             return;
         }
         int risk = 0, scan = 0, waiting = 0;
@@ -2011,28 +2051,28 @@ class Studio final : public QWidget {
                     pendingChecks.insert(f);
             lock(true);
 
-            status->setText("正在检查素材，剩余 " + num(waiting) + " 项");
+            status->setText(uiText("正在检查素材，剩余 ") + num(waiting) + uiText(" 项"));
             return;
         }
         bool realtime = false;
         for (auto item : snapshots)
             realtime |= item.toObject()["priority"] == "realtime";
         if (realtime &&
-            QMessageBox::warning(this, "实时优先级", "实时优先级可能导致系统无响应。确定继续？",
+            QMessageBox::warning(this, uiText("实时优先级"), uiText("实时优先级可能导致系统无响应。确定继续？"),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
         if (risk || scan) {
             QString msg;
             if (risk)
-                msg += num(risk) + " 条素材帧率差超过 1 fps，可能音画不同步，建议先转 CFR。\n";
+                msg += num(risk) + uiText(" 条素材帧率差超过 1 fps，可能音画不同步，建议先转 CFR。\n");
             if (scan)
-                msg += num(scan) + " 条隔行素材可能出现梳齿或撕裂，建议转逐行。CRT 可保留隔行。\n";
+                msg += num(scan) + uiText(" 条隔行素材可能出现梳齿或撕裂，建议转逐行。CRT 可保留隔行。\n");
             QMessageBox prompt(this);
-            prompt.setWindowTitle("素材检查");
+            prompt.setWindowTitle(uiText("素材检查"));
             prompt.setText(msg);
-            auto accept = prompt.addButton("使用推荐设置", QMessageBox::AcceptRole);
-            auto keep = prompt.addButton("保留原设置", QMessageBox::ActionRole);
-            prompt.addButton("取消", QMessageBox::RejectRole);
+            auto accept = prompt.addButton(uiText("使用推荐设置"), QMessageBox::AcceptRole);
+            auto keep = prompt.addButton(uiText("保留原设置"), QMessageBox::ActionRole);
+            prompt.addButton(uiText("取消"), QMessageBox::RejectRole);
             prompt.exec();
             if (prompt.clickedButton() != accept && prompt.clickedButton() != keep)
                 return;
@@ -2050,7 +2090,7 @@ class Studio final : public QWidget {
         for (int i = 0; i < files.size(); ++i)
             for (auto j : expand(files[i], snapshots[i].toObject()))
                 if (TaskRun::inUse(j)) {
-                    message("该任务已提交，请在任务管理中查看。\n" + native(files[i]));
+                    message(uiText("该任务已提交，请在任务管理中查看。\n") + native(files[i]));
                     return;
                 }
         if (!decideOutputs(files, snapshots))
@@ -2059,13 +2099,13 @@ class Studio final : public QWidget {
         bool separate = false;
         QString name = QFileInfo(files.first()).fileName();
         if (files.size() > 1)
-            name += " 等 " + num(files.size()) + " 个文件";
+            name += uiText(" 等 ") + num(files.size()) + uiText(" 个文件");
         if (!confirmLaunch(this, plan, name, separate, [this] { manageTasks(); }))
             return;
         for (int i = 0; i < files.size(); ++i)
             for (auto j : expand(files[i], snapshots[i].toObject()))
                 if (TaskRun::inUse(j)) {
-                    message("该任务已在其他窗口启动，已取消重复提交。");
+                    message(uiText("该任务已在其他窗口启动，已取消重复提交。"));
                     return;
                 }
         save();
@@ -2089,13 +2129,13 @@ class Studio final : public QWidget {
     }
     void about() {
         QMessageBox box(this);
-        box.setWindowTitle("关于 Giftia 工具箱");
+        box.setWindowTitle(uiText("关于 Giftia 工具箱"));
         box.setTextFormat(Qt::RichText);
-        box.setText("<h2>Giftia 工具箱 0.1.0</h2>基于小丸工具箱工作流重构的非官方更新版。<br>使用 C++ / Qt 6 "
-                    "制作的编码工具 GUI。<br><br>支持 x264、x265、rigaya NVEncC "
-                    "显卡高速编码、直接烧录字幕、<br>AviSynth 帧服务器和 FFmpeg 工具。<br><br>"
-                    "自有代码采用 PolyForm Noncommercial 1.0.0。<br>"
-                    "本程序动态链接 Qt 6（LGPLv3）。许可见 LICENSE 和 licenses 目录。<br><br><a "
+        box.setText(uiText("<h2>Giftia 工具箱 0.1.0</h2>基于小丸工具箱工作流重构的非官方更新版。<br>使用 C++ / Qt 6 ") +
+                    uiText("制作的编码工具 GUI。<br><br>支持 x264、x265、rigaya NVEncC ") +
+                    uiText("显卡高速编码、直接烧录字幕、<br>AviSynth 帧服务器和 FFmpeg 工具。<br><br>") +
+                    uiText("自有代码采用 PolyForm Noncommercial 1.0.0。<br>") +
+                    uiText("本程序动态链接 Qt 6（LGPLv3）。许可见 LICENSE 和 licenses 目录。<br><br><a ") +
                     "href='https://github.com/ExpGiftia/GiftiaToolbox'>GitHub · ExpGiftia / GiftiaToolbox</a>");
         box.exec();
     }
@@ -2109,7 +2149,7 @@ class Studio final : public QWidget {
                 opt[it.key()] = it.value();
         }
         setObjectName("root");
-        setWindowTitle("Giftia 工具箱");
+        setWindowTitle(uiText("Giftia 工具箱"));
         setWindowIcon(QIcon(picture("logo", {64, 64})));
         setAcceptDrops(true);
         setMinimumSize(900, 415);
@@ -2123,18 +2163,18 @@ class Studio final : public QWidget {
         auto logo = label("");
         logo->setPixmap(picture("logo", {40, 40}));
         top->addWidget(logo);
-        top->addWidget(label("Giftia 工具箱", "h1"));
+        top->addWidget(label(uiText("Giftia 工具箱"), "h1"));
         top->addStretch();
         auto segment = panel("segment");
         segment->setFixedHeight(45);
         auto modes = row(segment, 4, 3);
         top->addWidget(segment);
-        one = button("  单文件", "file-video", "seg", [this] {
+        one = button(uiText("  单文件"), "file-video", "seg", [this] {
             manageTasks(false);
             if (queue)
                 setQueue(false);
         });
-        many = button("  队列", "list-video", "seg", [this] {
+        many = button(uiText("  队列"), "list-video", "seg", [this] {
             manageTasks(false);
             if (!queue)
                 setQueue(true);
@@ -2144,7 +2184,7 @@ class Studio final : public QWidget {
             b->setFixedWidth(98);
             modes->addWidget(b);
         }
-        managerButton = button("任务管理", "layers", "seg", [this] { manageTasks(true); });
+        managerButton = button(uiText("任务管理"), "layers", "seg", [this] { manageTasks(true); });
         managerButton->setCheckable(true);
         managerButton->setFixedWidth(148);
         modes->addWidget(managerButton);
@@ -2164,10 +2204,10 @@ class Studio final : public QWidget {
             if (!busy)
                 profileMenu();
         });
-        saveBtn->setToolTip("保存、导入、导出与分享预设");
+        saveBtn->setToolTip(uiText("保存、导入、导出与分享预设"));
         top->addWidget(saveBtn);
         auto info = button("", "circle-help", "flat", [this] { about(); });
-        info->setToolTip("关于 Giftia 工具箱");
+        info->setToolTip(uiText("关于 Giftia 工具箱"));
         top->addWidget(info);
         body = panel();
         root->addWidget(body, 1);
@@ -2184,12 +2224,12 @@ class Studio final : public QWidget {
         a->setSizeConstraint(QLayout::SetMinimumSize);
         auto title = row();
         a->addLayout(title);
-        mediaTitle = label("输入素材", "h2");
+        mediaTitle = label(uiText("输入素材"), "h2");
         title->addWidget(mediaTitle);
         count = label("0", "badge");
         title->addWidget(count);
         title->addStretch();
-        add = button(" 添加文件", "plus", "soft", [this] { pick(); });
+        add = button(uiText(" 添加文件"), "plus", "soft", [this] { pick(); });
         title->addWidget(add);
         mediaBox = col(nullptr, 0, 11);
         a->addLayout(mediaBox, 1);
@@ -2200,27 +2240,27 @@ class Studio final : public QWidget {
         a->addWidget(rule());
         auto output = row();
         a->addLayout(output);
-        output->addWidget(label("输出设置", "h2"));
+        output->addWidget(label(uiText("输出设置"), "h2"));
         output->addStretch();
         naming = choice(
             "naming",
-            {{"classic", "小丸后缀"}, {"elegant", "雅致后缀"}, {"detail", "详细后缀"}, {"plain", "无后缀"}});
+            {{"classic", uiText("小丸后缀")}, {"elegant", uiText("雅致后缀")}, {"detail", uiText("详细后缀")}, {"plain", uiText("无后缀")}});
         naming->setMinimumWidth(116);
-        naming->setToolTip("小丸  ·  片名_x264.mp4\n雅致  ·  片名 [x264].mp4\n详细  ·  "
-                           "片名_x264_Bili_6000.mp4\n多编码器自动标注版本，输入素材受保护。");
+        naming->setToolTip(uiText("小丸  ·  片名_x264.mp4\n雅致  ·  片名 [x264].mp4\n详细  ·  ") +
+                           uiText("片名_x264_Bili_6000.mp4\n多编码器自动标注版本，输入素材受保护。"));
         output->addWidget(naming);
-        output->addWidget(button(" 打开目录", "folder-open", "flat", [this] {
+        output->addWidget(button(uiText(" 打开目录"), "folder-open", "flat", [this] {
             auto dir = value("out");
             if (dir.isEmpty())
                 dir = QFileInfo(lastOutput.isEmpty() ? selected() : lastOutput).absolutePath();
             if (!dir.isEmpty() && QDir(dir).exists())
                 openPath(dir);
             else
-                message("输出目录尚未创建。");
+                message(uiText("输出目录尚未创建。"));
         }));
-        a->addWidget(field("保存位置", browse("out", "与源文件相同的目录")));
-        a->addWidget(pairOf(field("文件名  ·  留空使用预览名称", baseName = line("name", "沿用源文件名")),
-                            field("封装格式", format = choice("container", {{"mp4", "MP4"}, {"mkv", "MKV"}})),
+        a->addWidget(field(uiText("保存位置"), browse("out", uiText("与源文件相同的目录"))));
+        a->addWidget(pairOf(field(uiText("文件名  ·  留空使用预览名称"), baseName = line("name", uiText("沿用源文件名"))),
+                            field(uiText("封装格式"), format = choice("container", {{"mp4", "MP4"}, {"mkv", "MKV"}})),
                             2, 1));
         connect(baseName, &QLineEdit::textEdited, this, [this] { updateName(); });
         auto b = col(right, 0, 0);
@@ -2229,8 +2269,8 @@ class Studio final : public QWidget {
         b->addWidget(tabs);
         auto navrow = row(tabs, 0, 1);
         navrow->setContentsMargins(8, 0, 8, 0);
-        Options pages = {{"video", "视频"},  {"audio-lines", "音频"}, {"captions", "字幕"}, {"code-xml", "AVS"},
-                         {"wrench", "工具"}, {"info", "MediaInfo"},   {"settings", "设置"}};
+        Options pages = {{"video", uiText("视频")},  {"audio-lines", uiText("音频")}, {"captions", uiText("字幕")}, {"code-xml", "AVS"},
+                         {"wrench", uiText("工具")}, {"info", "MediaInfo"},   {"settings", uiText("设置")}};
         for (auto pair : pages) {
             int i = nav.size();
             auto tab = button(" " + pair.second, pair.first, "tab", [this, i] { showPage(i); });
@@ -2245,8 +2285,8 @@ class Studio final : public QWidget {
             navrow->addWidget(tab, i == 5 ? 0 : 1);
         }
         reset = button("", "rotate-ccw", "flat", [this] {
-            auto r = QMessageBox::question(this, "恢复设置",
-                                           "恢复本目录的默认压制参数及默认输入模式？当前未保存的参数将被清除。");
+            auto r = QMessageBox::question(this, uiText("恢复设置"),
+                                           uiText("恢复本目录的默认压制参数及默认输入模式？当前未保存的参数将被清除。"));
             if (r == QMessageBox::Yes) {
                 auto fmt = value("container");
                 opt = defaults();
@@ -2260,7 +2300,7 @@ class Studio final : public QWidget {
                 refreshMedia();
             }
         });
-        reset->setToolTip("恢复内置默认参数");
+        reset->setToolTip(uiText("恢复内置默认参数"));
         reset->setParent(right);
         reset->hide();
         scroll = new QScrollArea;
@@ -2288,15 +2328,15 @@ class Studio final : public QWidget {
         stats->addWidget(progress);
         summary = label("", "muted");
         bottom->addWidget(summary);
-        bottom->addWidget(button(" 命令预览", "terminal", "", [this] { preview(); }));
-        stop = button(" 取消启动", "square", "", [this] {
+        bottom->addWidget(button(uiText(" 命令预览"), "terminal", "", [this] { preview(); }));
+        stop = button(uiText(" 取消启动"), "square", "", [this] {
             pendingChecks.clear();
             lock(false);
-            status->setText("已取消启动，未写入成品");
+            status->setText(uiText("已取消启动，未写入成品"));
         });
         bottom->addWidget(stop);
         stop->hide();
-        start = button("  开始压制", "play", "primary", [this] { execute(); });
+        start = button(uiText("  开始压制"), "play", "primary", [this] { execute(); });
         start->setMinimumWidth(153);
         bottom->addWidget(start);
         connect(list, &QListWidget::currentItemChanged, this, [this](auto *next, auto *prev) {
@@ -2307,7 +2347,7 @@ class Studio final : public QWidget {
         });
         inspector.ready = [this](QString f) {
             if (pendingChecks.remove(f)) {
-                status->setText("正在检查素材，剩余 " + num(pendingChecks.size()) + " 项");
+                status->setText(uiText("正在检查素材，剩余 ") + num(pendingChecks.size()) + uiText(" 项"));
                 if (pendingChecks.isEmpty()) {
                     lock(false);
                     execute();
@@ -2403,7 +2443,7 @@ class Studio final : public QWidget {
             }
         if (busy || (TaskRun::active())) {
             e->ignore();
-            message("任务仍在运行，请先终止或等待完成。");
+            message(uiText("任务仍在运行，请先终止或等待完成。"));
             return;
         }
         save();
@@ -2450,6 +2490,8 @@ class Studio final : public QWidget {
 };
 } // namespace
 int showStudio(QApplication &app) {
+    Language::Buttons buttons;
+    app.installTranslator(&buttons);
     auto theme = localSettings().value("appearance", 2).toInt();
     if (app.arguments().contains("--snapshot") && qEnvironmentVariableIsSet("GIFTIA_TEST_THEME"))
         theme = qEnvironmentVariableIntValue("GIFTIA_TEST_THEME");
@@ -2485,7 +2527,7 @@ int showStudio(QApplication &app) {
                 QThread::msleep(80);
             }
             if (peer.state() != QLocalSocket::ConnectedState) {
-                QMessageBox::warning(nullptr, "Giftia 工具箱", "已有窗口正在启动或无响应，请稍后重试。");
+                QMessageBox::warning(nullptr, uiText("Giftia 工具箱"), uiText("已有窗口正在启动或无响应，请稍后重试。"));
                 return 1;
             }
             QJsonArray files;
@@ -2500,7 +2542,7 @@ int showStudio(QApplication &app) {
         }
         server.setSocketOptions(QLocalServer::UserAccessOption);
         if (!server.listen(channel)) {
-            QMessageBox::warning(nullptr, "Giftia 工具箱", "无法建立本地窗口连接，其他启动请求可能无法转发。");
+            QMessageBox::warning(nullptr, uiText("Giftia 工具箱"), uiText("无法建立本地窗口连接，其他启动请求可能无法转发。"));
         }
         QObject::connect(&server, &QLocalServer::newConnection, &w, [&] {
             while (auto peer = server.nextPendingConnection()) {

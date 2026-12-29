@@ -33,7 +33,7 @@ code = 'return BlankClip(width=640,height=360,length=30,fps=30,pixel_type="YV12"
 script.write_text(code, encoding="ascii")
 jobs = []
 for mode in ["crf"] + (["nv7000"] if "--gpu" in sys.argv else []):
-    for renderer in ["stable", "classic", "libass", "mod", "ffmpeg"]:
+    for renderer in ["stable", "classic", "libass", "mod", "vmoe", "vmoeRGB", "ffmpeg"]:
         jobs.append(dict(input=str(source), mode=mode, subRenderer=renderer, subMode="auto"))
 for extra in [dict(input=str(script)), dict(input=str(source), avs="paste", script=code)]:
     jobs.append(dict(**extra, subRenderer="mod", subMode="manual", sub=str(sub)))

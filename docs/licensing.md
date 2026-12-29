@@ -9,6 +9,10 @@
 - 许可明确列出了教育机构、慈善机构、公共研究机构、公共安全或卫生机构、环保组织、政府机构等允许使用的情形，不因资金来源或附带义务而改变。
 - 软件按现状提供。用户素材和压制成品不会仅因使用本工具而适用本项目的许可证。
 
+## 单独授权的 AVS 组件
+
+Mac 版的 `macos/avs/` 是单独的 GPL-3.0-only 辅助程序和适配插件，不适用 Giftia 的非商业限制。AviSynth+ 核心和上游解包代码保留原许可。对应源码、构建脚本和声明随应用放在 `Contents/Resources/AVS-Sources/`，主界面通过外部进程调用。FFmpeg 的许可另存为 `Contents/Resources/LICENSE`，Giftia 的许可为 `Giftia-LICENSE.txt`。
+
 ## 组件边界
 
 上述非商业条款仅适用于 Giftia 的自有部分。第三方程序、库、图标、字体、预设和文档保留原有授权。第三方自由软件允许的使用、修改、替换与再分发权利不受本项目条款限制。分发修改包时须分别满足各组件的条款。
@@ -19,6 +23,7 @@
 | x264、x265 | Windows 版通过独立进程调用 Patman 多位深版本。保留各自 COPYING。[x264 源码](https://github.com/Patman86/x264-Mod-by-Patman/tree/0.165.3223%2B44) · [x265 源码](https://github.com/Patman86/x265-Mod-by-Patman/tree/4.3%2B22%2B73) |
 | FFmpeg、FFprobe | 独立进程。[Windows 构建](https://www.gyan.dev/ffmpeg/builds/) · [FFmpeg 9.1 源码](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz) · [macOS 构建与脚本](https://github.com/aagedal/ffmpeg-apple-silicon/tree/v9.0.2-1)。Mac 应用包中的 Contents/Resources/LICENSE 和 README.md 属于所附工具。 |
 | AviSynth+、FFMS2、xy-VSFilter | 通过脚本和外部媒体工具加载。[AviSynth+](https://github.com/AviSynth/AviSynthPlus/tree/v3.7.6) · [FFMS2](https://github.com/FFMS/ffms2/tree/5.0) · [稳定版 VSFilter](https://github.com/Masaiki/xy-VSFilter/tree/20261216) · [开发版 VSFilter](https://github.com/Masaiki/xy-VSFilter/tree/bbedd97) |
+| Vmoe VSFilterMod | 独立的 x64 AVS 字幕插件，GPLv3。Windows 包附原版许可和依赖声明。[r5.3.1-vmod 对应源码](https://github.com/computerfan/VSFilterMod/tree/r5.3.1-vmod) |
 | 其他依赖 | [MediaInfoLib](https://github.com/MediaArea/MediaInfoLib/tree/v26.12) · [7-Zip](https://www.7-zip.org/download.html) · [Lucide 图标](../assets/LICENSE-lucide) · [Microsoft Visual C++ 运行库](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files) |
 
 Windows 包内的 `licenses/` 保存第三方许可及来源清单，`assets/LICENSE-lucide` 保存图标声明。各平台的下载及构建说明见 [Windows](https://github.com/ExpGiftia/GiftiaToolbox/blob/v0.1.0/docs/build.md) 和 [macOS](https://github.com/ExpGiftia/GiftiaToolbox/blob/v0.1.0/docs/macos.md)。

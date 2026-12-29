@@ -205,6 +205,15 @@ int main(int argc, char **argv) {
         expect(click(t), "tab switch");
     expect(click("MediaInfo") && click("原始模式") && click("整理视图"), "MediaInfo views");
     expect(click("设置"), "dedicated settings tab");
+    for (int i : {2, 3, 1, 0}) {
+        auto languages = w.findChild<QComboBox *>("uiLanguage");
+        expect(languages && languages->count() == 4, "four built-in languages");
+        languages->setCurrentIndex(i);
+        languages->activated(i);
+        pump();
+        expect(Language::strings().at(i).size() >= 700 && w.windowTitle() == uiText("Giftia 工具箱") &&
+               localSettings().value("language") == Language::codes.at(i), "switch UI and persist language");
+    }
     QComboBox *theme = nullptr;
     for (auto c : w.findChildren<QComboBox *>())
         if (c->property("appearance").toBool())
