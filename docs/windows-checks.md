@@ -1,8 +1,8 @@
 # Windows x64 独立版 · v0.1.0 功能核对
 
-本次检查使用 [5bab33e](https://github.com/ExpGiftia/GiftiaToolbox/commit/5bab33e) 的 Windows 代码在全新 Windows Server 2022 环境构建。完整记录见 [GitHub Actions](https://github.com/ExpGiftia/GiftiaToolbox/actions/runs/52424190923)。在源码目录之外对临时副本执行测试，发行目录不含测试工具和个人数据。素材为合成短片。
+本次检查使用 [417b387](https://github.com/ExpGiftia/GiftiaToolbox/commit/417b387) 的 Windows 代码在全新 Windows Server 2022 环境构建。完整记录见 [GitHub Actions](https://github.com/ExpGiftia/GiftiaToolbox/actions/runs/52428228226)。在源码目录之外对临时副本执行测试，发行目录不含测试工具和个人数据。素材为合成短片。
 
-测试输出含 105 项原生断言、12 个编码与封装集成任务、11 个受限 PATH 任务、9 个字幕时序用例，以及独立的压缩行和 HDR 成片检查。这些类别有交叉。
+测试输出含 133 项原生断言、12 个编码与封装集成任务、11 个受限 PATH 任务、9 个字幕时序用例，以及独立的压缩行和 HDR 成片检查。这些类别有交叉。
 
 ## 已通过的检查
 
@@ -16,7 +16,7 @@
 | 字幕时序 | [字幕检查](../tests/xyfilter.py)用中文与空格路径的黑色视频检查 ASS，在第 1、13、27 帧检查字幕出现前、显示中和消失后的像素。覆盖稳定版 TextSub、开发版 TextSub、TextSubLibass、TextSubMod、FFmpeg/libass 及带 Return 的导入和粘贴脚本 |
 | 常用工具 | [独立版检查](../tests/portable.py)另测带语言后缀的同名 SRT、内置 x264 参数、提取视频、外挂音轨封装、AAC、MP3、关键帧剪切、GIF、截图、图片配音与黑屏配音，对成品执行解码检查 |
 | 模拟帧服务器 | 以中文文件名的 RGB32 + PCM AVI 验证 AVISource、Rec.709 标签、有限范围标签和音轨。实际帧服务另验 |
-| 四语言界面 | 在设置中按英语、日语、繁体中文、简体中文顺序切换，核对标题、翻译表和本地偏好 |
+| 四语言界面 | 在同一窗口依次切换英语、日语、繁体中文、日语、英语、简体中文，监听全部 Qt 对话框。六次均无弹窗或重启。核对标题、标签页、设置、底栏、输出控件、预设菜单、命名提示和本地偏好，确认队列选中项及独立参数保留 |
 | Vmoe 扩展 | 两种 SDR 模式实际渲染。zstd 压缩行和 SDR → PQ 亮度字幕的三帧最高灰度分别为 0 / 255 / 0 和 0 / 196 / 0。FFprobe 验证后者为 10-bit、BT.2020、PQ。没有进行专业 HDR 显示器亮度校准或原始 HDR 素材验收 |
 | 可选安装 | 独立目录不含 NVEncC。验证缺失提示、拒绝错误压缩包、导入上游原包和保护现有目录，测试副本可读取完整参数表 |
 | NVEncC 参数目录 | 读取测试目录中的 NVEncC 的 299 个选项并检查 VPP。命令预览验证了 4 个码率方案、缩放与 AVS 管道、硬解直转和原生参数。该项不需要调用显卡编码 |

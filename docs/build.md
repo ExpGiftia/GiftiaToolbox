@@ -75,7 +75,7 @@ python tests/portable.py --portable
 
 ## 本地数据
 
-GUI 参数保存在 preferences.json，预设在 presets.json，主题、兼容模式和更新偏好在 config/settings.ini。可选每周更新从 Gyan 下载 FFmpeg，核对 SHA-256、版本、编码能力和 AVS 试读，验证成功才切换，重启生效。程序日志在 `log/压制日志/YYYY-MM-DD/`，更新日志在 `log/ffmpeg-update.txt`。
+GUI 参数保存在 preferences.json，预设在 presets.json，语言、主题、兼容模式和更新偏好在 config/settings.ini。设置中切换语言会立即刷新界面，无需重启。可选每周更新从 Gyan 下载 FFmpeg，核对 SHA-256、版本、编码能力和 AVS 试读，验证成功才切换，重启生效。程序日志在 `log/压制日志/YYYY-MM-DD/`，更新日志在 `log/ffmpeg-update.txt`。
 
 ## AVS 字幕滤镜
 
