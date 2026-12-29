@@ -1,0 +1,48 @@
+name: Attach tested Windows archive to draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing draft tag (vX.Y.Z)
+        required: true
+      run_id:
+        description: Successful Windows x64 standalone run ID
+        required: true
+      sha256:
+        description: SHA-256 of the inner Windows ZIP from the build log
+        required: true
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify run, artifact and archive before attaching to a draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          RUN_ID: ${{ inputs.run_id }}
+          ZIP_SHA: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$ZIP_SHA" =~ ^[0-9a-f]{64}$ ]]
+          prefix="repos/$GH_REPO/actions/runs/$RUN_ID"
+          gh api "$prefix" > run.json
+          jq -e --arg repo "$GH_REPO" '.conclusion=="success" and .path==".github/workflows/windows.yml" and .head_repository.full_name==$repo' run.json
+          gh api "$prefix/artifacts" > list.json
+          jq -e '.total_count==1 and .artifacts[0].name=="GiftiaToolbox-Windows-x64" and (.artifacts[0].expired|not)' list.json
+          id=$(jq -r '.artifacts[0].id' list.json)
+          digest=$(jq -r '.artifacts[0].digest' list.json)
+          gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > artifact.zip
+          echo "${digest#sha256:}  artifact.zip" | sha256sum -c -
+          zip="GiftiaToolbox-${TAG#v}-Windows-x64.zip"
+          unzip -p artifact.zip "$zip" > "$zip"
+          echo "$ZIP_SHA  $zip" | sha256sum -c -
+          unzip -tq "$zip"
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh release upload "$TAG" "$zip"
