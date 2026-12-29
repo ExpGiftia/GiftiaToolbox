@@ -9,11 +9,13 @@
 | 平台 | 安装包 | 使用方法 |
 | --- | --- | --- |
 | Windows x64 | [独立便携包 ZIP](https://github.com/ExpGiftia/GiftiaToolbox/releases/download/v0.1.0/GiftiaToolbox-0.1.0-Windows-x64.zip) | 完整解压到新的可写目录，打开 GiftiaToolbox.exe。无需安装小丸工具箱 |
-| macOS 14+ · Apple 芯片 | [拖拽安装 DMG](https://github.com/ExpGiftia/GiftiaToolbox/releases/download/v0.1.0/GiftiaToolbox-0.1.0-macOS-arm64.dmg) | 将应用拖到“应用程序”。沿用 macos-v0.1.0 安装包，临时签名，未经 Apple 公证 |
+| macOS 14+ · Apple 芯片 | [拖拽安装 DMG](https://github.com/ExpGiftia/GiftiaToolbox/releases/download/v0.1.0/GiftiaToolbox-0.1.0-macOS-arm64.dmg) | 将应用拖到“应用程序”。原生 arm64 构建，临时签名，未经 Apple 公证 |
 
 [正式版与 SHA-256 校验](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/v0.1.0) · [Windows 功能核对](docs/windows-checks.md) · [macOS 使用与构建](docs/macos.md)
 
-Mac 版使用 SwiftUI，提供 x264、x265、VideoToolbox 解码、字幕烧录与批量压制。以下功能介绍适用于 Windows 版。
+两个安装包均内置 **简体中文、繁體中文、English、日本語**。Windows 进入“设置 → 界面语言”，Mac 点击左下角齿轮或使用 ⌘,。切换后保留选择，无需下载语言包。系统对话框、外部编码器日志与第三方帮助可能采用其他语言。
+
+Mac 版使用 SwiftUI，支持 x264、x265 和 VideoToolbox 硬件编码（H.264 8-bit、HEVC 8/10-bit）。可批量压制、烧录字幕，并通过原生 AviSynth+ 读取可信的 YV12 脚本。Mac 版仅移植了 Vmoe 的 Packed Lines 解包功能，完整 Vmoe 特效请用 Windows 版。以下介绍适用于 Windows。
 
 ## Windows 版
 
@@ -22,6 +24,8 @@ Windows 版使用 C++20 和 Qt 6。独立包内置 Patman x264、x265、FFmpeg�
 **可选的 NVEncC**　公开版请在“视频 → NVEnc / 显卡”选择“官方下载”，从 [rigaya 9.45 发布页](https://github.com/rigaya/NVEnc/releases/tag/9.45) 获取 `NVEncC_9.45_x64.7z`，再通过“安装 NVEncC → 安装本地 7z”导入原包。程序会核对 SHA-256 并解压全部 DLL，保留已有目录。已安装时可直接使用。[手动安装与故障排查](docs/build.md#nvenc)
 
 ![Giftia 工具箱主界面](docs/main.png)
+
+**扩展 ASS 特效**　在“字幕 → 渲染器”选择 [Vmoe r5.3.1-vmod](https://github.com/computerfan/VSFilterMod/releases/tag/r5.3.1-vmod)，可处理曲线、3D、压缩行与自定义标签。画面混合和 HDR 字幕具有独立选项，详见 [Vmoe 使用与限制](docs/build.md#vmoe)。请仅导入可信脚本。
 
 ## 从素材开始
 
@@ -100,4 +104,4 @@ Windows 版使用 C++20 和 Qt 6。独立包内置 Patman x264、x265、FFmpeg�
 
 ## 许可证
 
-GiftiaToolbox 自有代码采用 [PolyForm Noncommercial 1.0.0](LICENSE)。允许非商业使用与修改。商业用途通常需另获授权，教育、公共研究、慈善等机构的使用适用许可列明的例外。再分发时请保留相应许可与声明。第三方工具、库和图标沿用各自的许可。详见[授权范围、第三方来源与 NVEncC 分发说明](docs/licensing.md)。
+GiftiaToolbox 自有代码采用 [PolyForm Noncommercial 1.0.0](LICENSE)。允许非商业使用与修改。独立 AVS 辅助程序和移植插件另按 GPLv3 提供。Giftia 主程序的商业用途通常需另获授权，教育、公共研究、慈善等机构的使用适用许可列明的例外。再分发时请保留相应许可与声明。第三方工具、库和图标沿用各自的许可。详见[授权范围、第三方来源与 NVEncC 分发说明](docs/licensing.md)。

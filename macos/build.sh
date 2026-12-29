@@ -24,12 +24,22 @@ for tool in ffmpeg ffprobe; do
 done
 encoders=$("$bin/ffmpeg" -hide_banner -encoders)
 filters=$("$bin/ffmpeg" -hide_banner -filters)
-for enc in libx264 libx265 aac; do grep -qw "$enc" <<< "$encoders"; done
+for enc in libx264 libx265 aac h264_videotoolbox hevc_videotoolbox; do grep -qw "$enc" <<< "$encoders"; done
 grep -qw subtitles <<< "$filters" || { echo "FFmpeg needs libass"; exit 1; }
 app="$PWD/build/GiftiaToolbox.app"
 contents="$app/Contents"
 mkdir -p "$contents"/{MacOS,Resources,Helpers}
+AVS_WORK="${AVS_WORK:-$PWD/build/mac-avs}"
+export AVS_WORK
+./avs/build.sh
+cp "$AVS_WORK/bundle/"* "$contents/Helpers/"
+mkdir -p "$contents/Resources/AVS-Sources" "$contents/Resources/languages"
+cp "$AVS_WORK/sources/"* "$contents/Resources/AVS-Sources/"
+cp ../languages/*.json "$contents/Resources/languages/"
+cp -R Localization/*.lproj "$contents/Resources/"
 cp Info.plist "$contents/"
+cp ../LICENSE "$contents/Resources/Giftia-LICENSE.txt"
+cp ../docs/licensing.md "$contents/Resources/THIRD-PARTY.md"
 cp "$bin/ffmpeg" "$bin/ffprobe" "$contents/Helpers/"
 if [[ -f "$bin/LICENSE" && -f "$bin/README.md" ]]; then
   cp "$bin/LICENSE" "$bin/README.md" "$contents/Resources/"
@@ -44,7 +54,7 @@ for size in 16 32 128 256 512; do
   sips -z "$((2*size))" "$((2*size))" build/logo.png --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$icons" -o "$contents/Resources/Giftia.icns"
-xcrun swiftc -swift-version 5 -target "$arch-apple-macosx14.0" -O -parse-as-library Engine.swift Queue.swift App.swift -o "$contents/MacOS/GiftiaToolbox"
+xcrun swiftc -swift-version 5 -target "$arch-apple-macosx14.0" -O -parse-as-library Engine.swift Queue.swift Menus.swift App.swift -o "$contents/MacOS/GiftiaToolbox"
 codesign --force -s - "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"

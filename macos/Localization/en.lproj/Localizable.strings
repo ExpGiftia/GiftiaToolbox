@@ -1,0 +1,7 @@
+"restartTitle" = "Apply language to system dialogs?";
+"restartPrompt" = "Giftia menus have switched. Some macOS commands and dialogs need an app restart. Restart now?";
+"restart" = "Restart Now";
+"later" = "Later";
+"running" = "A job is running. Restart when it finishes to update macOS dialogs.";
+"pending" = "Restarting clears the current queue. Completed files are kept.";
+"restartError" = "Could not restart. Quit and reopen the app.";

@@ -4,9 +4,13 @@
 
 ## 从 DMG 安装
 
-1. 在 [macOS 0.1.0 预发布页](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/macos-v0.1.0) 下载 `GiftiaToolbox-0.1.0-macOS-arm64.dmg`。同名的 `.sha256` 是校验文件。两者下载到同一目录后，可在该目录运行 `shasum -a 256 -c GiftiaToolbox-0.1.0-macOS-arm64.dmg.sha256`。
+1. 在 [Windows 与 Mac 共用的 v0.1.0 发布页](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/v0.1.0) 下载 `GiftiaToolbox-0.1.0-macOS-arm64.dmg` 与 `SHA256SUMS.txt`。在同一目录执行 `grep 'macOS-arm64.dmg$' SHA256SUMS.txt | shasum -a 256 -c -`。
 2. 双击 DMG，将 GiftiaToolbox 拖到右侧的“应用程序”文件夹。拷贝完成后弹出磁盘映像，从“应用程序”中打开。
-3. 此预发布版采用临时签名，未经 Apple 公证。若首次启动提示无法验证开发者，仅在确认下载来源和完整性后，参照 [Apple 的安全打开说明](https://support.apple.com/zh-cn/102445) 处理。如果系统提示有恶意软件或文件已损坏，请停止安装。
+3. 此版本采用临时签名，未经 Apple 公证。若首次启动提示无法验证开发者，仅在确认下载来源和完整性后，参照 [Apple 的安全打开说明](https://support.apple.com/zh-cn/102445) 处理。如果系统提示有恶意软件或文件已损坏，请停止安装。
+
+## 界面语言
+
+点击左下角齿轮，或按 ⌘, 打开设置。可切换简体中文、繁體中文、English 和日本語。四种语言都随应用安装。应用界面与顶部菜单可即时切换。部分系统对话框和系统提供的命令在重启软件后生效，可选立即重启或稍后。运行任务时不重启，未完成队列在退出时不会保存。最左侧的  菜单和系统全局语言保持不变。
 
 ## 第一次压制
 
@@ -17,17 +21,29 @@
 5. 点击文件夹按钮可另选输出目录。默认在源文件旁生成 `片名_x264.mp4` 或 `片名_x265.mp4` 等文件。遇到同名文件时会停止并提示。选中某一行可以调整单项设置，“应用到全部”保留其他任务各自的字幕。
 6. 点击“开始压制”依次处理未完成任务。停止队列会清理当前未完成的输出，已完成结果保留。点击“在访达中显示成片”定位输出。失败时选中对应行查看原因。
 
-## 为什么只列出两种编码器
+## 硬件加速
 
-x264 和 x265 分别是 H.264 和 HEVC 的 CPU 编码实现。Mac 版使用 FFmpeg 的 libx264 和 libx265，slower 预设沿用 Windows 版的主要调优参数。未包含 NVEncC、AviSynth、Premiere 桥接或 Windows 工具页。硬件直出可继续用 Compressor。
+- 编码器下拉菜单保留 x264 和 x265。选择 **H.264 · 硬件加速** 可输出 8-bit，选择 **HEVC · 硬件加速** 可输出 8-bit 或 Main 10。硬编使用单遍目标码率。两个硬件预设分别为 1080p 上限、60 fps 上限、6 Mbps 的 H.264，以及原尺寸、20 Mbps 的 HEVC 10-bit。
+- 选择硬件编码时明确禁用软件编码替代。硬件不支持所选配置时，请改用 CPU 编码器。输出后缀分别为 `_VT-H264` 与 `_VT-HEVC`。
+- 解码单独控制。自动模式查询 [VTIsHardwareDecodeSupported](https://developer.apple.com/documentation/videotoolbox/vtishardwaredecodesupported(_:))，对兼容输入请求 VideoToolbox 解码。失败后重试一次 CPU 解码。macOS 决定使用哪个媒体引擎，未验证 Intel 或 AMD 硬件。
 
-[MacBook Neo 的 A18 Pro 媒体引擎](https://support.apple.com/en-mt/126322)支持 H.264 和 HEVC。自动模式通过 [VTIsHardwareDecodeSupported](https://developer.apple.com/documentation/videotoolbox/vtishardwaredecodesupported(_:)) 查询本机能力，针对兼容的 H.264、HEVC 4:2:0 视频请求 VideoToolbox 解码。压制进程失败后会用 CPU 解码重试一次。可选“仅 CPU”排查兼容性问题。
+## AviSynth+ 与扩展字幕
 
-Intel Mac 配备 AMD 独显时也使用系统 VideoToolbox，由 macOS 选择媒体硬件。软件不指定 AMD GPU，不保证某个配置会使用独显。[Apple 的硬件编码要求](https://developer.apple.com/documentation/videotoolbox/kvtvideoencoderspecification_requirehardwareacceleratedvideoencoder)也取决于编码格式和参数。独立诊断脚本要求硬件编码，结果与应用的 CPU 编码路径分开报告。
+使用“文件 → 打开 AVS 脚本…”或 ⇧⌘O，确认信任后加入队列。仅在开始压制时运行脚本。外部代码可能读写本机文件，只运行可信脚本。内置原生 AviSynth+ 3.7.6，脚本须返回逐行 YV12 8-bit 画面，暂不读取脚本音频。需要的外部插件应提供原生 arm64 版本。视频先写入临时 Y4M，所需空间约为宽 × 高 × 帧数 × 1.5 字节，任务结束后清理。建议先用短片测试。
+
+```avs
+BlankClip(width=640, height=360, length=30, fps=30, pixel_type="YV12")
+```
+
+[原生 AVS 插件](../macos/avs/)移植了 Vmoe r5.3.1-vmod 的 Packed Lines 解包代码，可将 zlib、xz 和 zstd 压缩的 ASS 事件交给 libass 烧录。请使用未单独移动压缩行时间的原包。不能直接运行 Windows DLL。遇到已识别的玻璃、3D、HDR、曲线等未支持标签时会提示使用 Windows 版。未识别的私有标签仍可能被 libass 忽略，复杂字幕请先检查片段。
+
+## 授权
+
+[Giftia 许可与第三方说明](licensing.md)。独立 GPL 辅助程序、AviSynth+、Vmoe 解包插件的源码和构建材料在应用内的 `Contents/Resources/AVS-Sources`。应用界面与辅助程序通过独立进程交换文件。
 
 ## 构建
 
-需要 Xcode 及 macOS SDK。在仓库根目录执行以下命令。
+需要 Xcode、macOS SDK、Git、CMake 3.31、Ninja。首次构建会下载并编译指定提交的 AviSynth+ 与 Vmoe 解包组件。在仓库根目录执行以下命令。
 
 ```sh
 ./macos/build.sh
@@ -36,7 +52,7 @@ open macos/build/GiftiaToolbox.app
 
 Apple 芯片默认下载 [aagedal 的 FFmpeg 9.0.2 arm64 构建](https://github.com/aagedal/ffmpeg-apple-silicon/releases/tag/v9.0.2-1)，核验 ZIP 的 SHA-256 和工具签名。打包时在 Contents/Resources 保留上游 LICENSE 与 README.md。第三方程序仅进入本地构建目录。可查阅[上游源码与构建脚本](https://github.com/aagedal/ffmpeg-apple-silicon/tree/v9.0.2-1)。
 
-Intel Mac 需要自行提供 x86_64 的 ffmpeg 和 ffprobe，默认读取 PATH。也可在任一平台指定两个工具所在的绝对目录，例如 `FFMPEG_DIR=/usr/local/bin ./macos/build.sh`。建议使用仅依赖系统库的独立构建，包含 libx264、libx265、AAC、libass 及 VideoToolbox。构建脚本不会复制 Homebrew 的动态库。主程序按构建机架构编译。Windows 的 CMake 入口和工程依赖保持不变。
+Intel Mac 需要自行提供 x86_64 的 ffmpeg 和 ffprobe，默认读取 PATH。也可在任一平台指定两个工具所在的绝对目录，例如 `FFMPEG_DIR=/usr/local/bin ./macos/build.sh`。建议使用仅依赖系统库的独立构建，包含 libx264、libx265、AAC、libass、h264_videotoolbox 和 hevc_videotoolbox。构建脚本不会复制 Homebrew 的动态库。主程序按构建机架构编译。Windows 的 CMake 入口和工程依赖保持不变。
 
 ## 制作 DMG
 
@@ -56,8 +72,10 @@ python3 -m pip install dmgbuild==1.6.5
 ```sh
 ./tests/macos.sh
 ./tests/macos-videotoolbox.sh
+./tests/macos-avs.sh
+./tests/macos-menus.sh
 ```
 
-第一项用合成片段检查中英文混合路径、字幕时序像素、x264/x265、10-bit、缩放、帧率、音轨、同名保护和取消清理，需要 Python 3。第二项是可选硬件自检，分别对 H.264 和 HEVC 执行 1280×720、30 帧的硬件编码和 VideoToolbox 解码。某项硬件不支持时脚本会返回失败，应用仍可用 CPU。
+A18 Pro MacBook Neo、macOS 27 的短片回归覆盖了 x264、x265、H.264 硬编、HEVC 8/10-bit 硬编、硬解码、字幕时序、中文和空格路径、缩放、120 转 60 fps、音轨、同名保护及取消清理。AVS 检查用上游工具生成的三个压缩字幕样本，逐字节比对解包内容，再用 AVS 画面验证字幕出现、消失与不支持标签提示。
 
-本次在 A18 Pro MacBook Neo、macOS 27 上通过以上测试，并通过界面完成 HEVC 转 x264 的短片压制。Intel 主程序已交叉编译，未在 Intel 或 AMD 机器上运行。未做长时间负载、HDR 色彩一致性和动态元数据验证。当前以 4:2:0 输出，识别到 PQ 或 HLG 时要求 10-bit，未提供 HDR 到 SDR 的色调映射。
+未验证长片、动态 HDR 元数据或跨设备色彩一致性。当前输出为 4:2:0，识别到 PQ 或 HLG 时要求 10-bit，没有 HDR 转 SDR 色调映射。

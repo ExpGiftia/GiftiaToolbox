@@ -6,7 +6,7 @@ struct Item: Identifiable {
     let input: URL
     var options: Options
     var media: Media?
-    var status = "读取中"
+    var status = loc("读取中")
     var progress = 0.0
     var error: String?
     var completed: URL?
@@ -38,10 +38,10 @@ struct Item: Identifiable {
             } else { template = newValue }
         }
     }
-    var ready: [Item] { items.filter { $0.media != nil && $0.completed == nil } }
+    var ready: [Item] { items.filter { ($0.media != nil || $0.input.pathExtension.lowercased() == "avs") && $0.completed == nil } }
     func reset(_ i: Int) {
-        guard items[i].media != nil else { return }
-        items[i].status = "待压制"
+        guard items[i].media != nil || items[i].input.pathExtension.lowercased() == "avs" else { return }
+        items[i].status = loc("待压制")
         items[i].completed = nil
         items[i].progress = 0
         items[i].error = nil
@@ -65,6 +65,26 @@ struct Item: Identifiable {
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [.movie] + extensions.compactMap { UTType(filenameExtension: $0) }
         if panel.runModal() == .OK { add(panel.urls) }
+    }
+    func chooseAVS() {
+        guard !busy else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "avs") ?? .data]
+        guard panel.runModal() == .OK, let input = panel.url, input.pathExtension.lowercased() == "avs" else { return }
+        let alert = NSAlert()
+        alert.messageText = loc("此应用仅会在你明确选择 AVS 文件后运行脚本。请仅选择可信脚本。")
+        alert.informativeText = loc("AVS 脚本必须返回逐行 YV12 画面，暂不读取脚本音频。")
+        alert.addButton(withTitle: loc("取消"))
+        alert.addButton(withTitle: loc("运行脚本"))
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        if let old = items.first(where: { $0.input == input }) { selection = old.id; return }
+        var value = options
+        value.audio = .mute
+        value.subtitle = nil
+        var item = Item(input: input, options: value)
+        item.status = loc("待压制")
+        items.append(item)
+        selection = item.id
     }
     func chooseFolder() {
         let panel = NSOpenPanel()
@@ -101,16 +121,16 @@ struct Item: Identifiable {
                     switch result {
                     case .success(let media):
                         self.items[i].media = media
-                        self.items[i].status = "待压制"
-                        if media.hdr { self.items[i].options.tenBit = true }
+                        self.items[i].status = loc("待压制")
+                        if media.hdr && self.items[i].options.codec != .vtH264 { self.items[i].options.tenBit = true }
                     case .failure(let error):
-                        self.items[i].status = "读取失败"
+                        self.items[i].status = loc("读取失败")
                         self.items[i].error = error.localizedDescription
                     }
                 }
             }
         }
-        if !added { notice = "请选择 MP4、MOV、MKV 等视频文件。" }
+        if !added { notice = loc("请选择 MP4、MOV、MKV 等视频文件。") }
     }
 
     func start() {
@@ -121,7 +141,7 @@ struct Item: Identifiable {
             if !paths.insert(output.resolvingSymlinksInPath().standardizedFileURL.path).inserted ||
                 FileManager.default.fileExists(atPath: output.path) {
                 selection = item.id
-                notice = "目标已存在或与其他任务重名，请调整输出目录。\n" + output.path
+                notice = loc("目标已存在或与其他任务重名，请调整输出目录。\n") + output.path
                 return
             }
         }
@@ -165,12 +185,12 @@ struct Item: Identifiable {
                 case .success:
                     self.items[i].progress = 1
                     self.items[i].completed = job.output
-                    self.items[i].status = "已完成"
+                    self.items[i].status = loc("已完成")
                 case .failure(let error):
                     if error is CancellationError {
-                        self.items[i].status = "已取消"
+                        self.items[i].status = loc("已取消")
                     } else {
-                        self.items[i].status = "压制失败"
+                        self.items[i].status = loc("压制失败")
                         self.items[i].error = error.localizedDescription
                     }
                 }

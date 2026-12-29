@@ -27,6 +27,20 @@
 
 9.45 x64 上游原包 SHA-256 为 `f4eb5f73492685a628219e90ef01e58154319203ca338d191534b865512ea2a7`。公开构建只保留两份上游说明。CI 将显卡组件装在临时测试副本中，归档目录保持独立。详见[第三方许可与再分发说明](licensing.md)。
 
+## Vmoe
+
+安装包独立提供 [VSFilterMod r5.3.1-vmod](https://github.com/computerfan/VSFilterMod/releases/tag/r5.3.1-vmod) 的 x64 插件。路径为 `filters/vmoe/VSFilterMod.dll`，与 xy-VSFilter 的 TextSubMod 分开。无需注册系统滤镜。原包摘要为 `01aeb5b9e493a0785fe1c18386212391a04425c4544b4adba68fa42d752546c9`，声明在 `licenses/vmoe/`。
+
+在设置中使用 AviSynth+ x64，在字幕页选择要烧录的 ASS。只打开可信脚本。该插件支持[自定义公式和 WebAssembly 标签](https://github.com/computerfan/VSFilterMod/blob/r5.3.1-vmod/docs/made-tags.md)，复杂特效可能大量占用处理器与内存。
+
+| 选项 | 适用范围 |
+| --- | --- |
+| Vmoe 扩展特效 | 使用上游 TextSubMod 处理[扩展标签](https://github.com/computerfan/VSFilterMod/blob/r5.3.1-vmod/docs/tags.md)，包括 3D、曲线和[压缩行](https://github.com/computerfan/VSFilterMod/blob/r5.3.1-vmod/docs/packed-lines.md)。已有 AVS 请避免重复加载其他同名插件。 |
+| Vmoe 玻璃与光效 | SDR Rec.709 视频转换为 RGB32，打开 blend_video，让玻璃、泛光、光线和混合模式可以使用背景画面。此路径为 8-bit。 |
+| Vmoe HDR 字幕 | 实验模式。选择普通 SDR Rec.709 素材、ASS 和 x265 10-bit。通过两次字幕绘制合成基础画面与高光，按 203 尼特白、1000 尼特峰值输出 BT.2020 PQ 10-bit。详见[上游 HDR 原理](https://github.com/computerfan/VSFilterMod/blob/r5.3.1-vmod/docs/hdr.md)。不处理原生 PQ 或 HLG 视频的高光重建，不生成动态元数据。 |
+
+以上入口执行字幕渲染。编写自定义标签、编译 WebAssembly、压缩脚本等工作请使用上游工具。本版本未独立验证所有标签组合或外部贴图引用。
+
 ## 从空目录构建
 
 GitHub Actions 的 [Windows 工作流](../.github/workflows/windows.yml) 在全新的 Windows Server 2022 环境构建主程序和测试，在空目录收集运行文件，再拷贝到源码树以外测试。归档的是未经运行的原始目录。安装包不含测试文件、缓存、日志和个人设置。
