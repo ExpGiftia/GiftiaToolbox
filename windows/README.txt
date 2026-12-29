@@ -5,7 +5,7 @@ Giftia 工具箱 0.1.0 · Windows x64
 不提供旧的 32 位兼容包、Nero AAC、Adobe Premiere 或 FrameServer。请仅加载可信的 AVS 脚本。
 
 设置 → 界面语言 / Settings → Language / 設定 → 表示言語 / 設定 → 介面語言
-简体中文、繁體中文、English、日本語均已内置。
+简体中文、繁體中文、English、日本語均已内置。切换语言立即生效，无需重启。
 Vmoe 扩展 ASS 字幕使用独立的 x64 VSFilterMod.dll。仅加载可信脚本。
 GPLv3 与组件声明见 licenses/vmoe，源代码 https://github.com/computerfan/VSFilterMod/tree/r5.3.1-vmod
 
@@ -29,7 +29,10 @@ VSFilter https://github.com/Masaiki/xy-VSFilter/tree/20261216 https://github.com
 MediaInfo https://github.com/MediaArea/MediaInfoLib/tree/v26.12
 7-Zip https://www.7-zip.org/ Igor Pavlov
 
+ExpGiftia / GiftiaToolbox 原创文档默认按 CC BY-SA 4.0 授权，允许商用。
+分享须署名、附许可链接并标明修改，改编版本须按相同或兼容许可共享。
+https://creativecommons.org/licenses/by-sa/4.0/  全文见 licenses/CC-BY-SA-4.0.txt。
 GiftiaToolbox 自有代码适用 PolyForm Noncommercial 1.0.0，商业用途通常需另获授权。
 许可全文见 LICENSE，例外、再分发条件和各组件边界见 licenses/Giftia.md。
 第三方组件保留各自的许可。可替换兼容的 Qt DLL、重新链接、逆向调试对库的修改及运行修改版。
-https://github.com/ExpGiftia/GiftiaToolbox/blob/v0.1.0/docs/licensing.md
+https://github.com/ExpGiftia/GiftiaToolbox/blob/main/docs/licensing.md

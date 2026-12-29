@@ -43,6 +43,7 @@ for locale in Localization/*.lproj; do
 done
 cp Info.plist "$contents/"
 cp ../LICENSE "$contents/Resources/Giftia-LICENSE.txt"
+cp ../docs/LICENSE "$contents/Resources/CC-BY-SA-4.0.txt"
 cp ../docs/licensing.md "$contents/Resources/THIRD-PARTY.md"
 cp "$bin/ffmpeg" "$bin/ffprobe" "$contents/Helpers/"
 if [[ -f "$bin/LICENSE" && -f "$bin/README.md" ]]; then

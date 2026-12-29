@@ -85,6 +85,7 @@ def main():
     copy(cache/"vmoe/x64/VSFilterMod.dll", "filters/vmoe/VSFilterMod.dll")
     copy(cache/"vmoe/licenses", "licenses/vmoe")
     copy(cache/"vmoe/LICENSE", "licenses/vmoe/LICENSE")
+    copy(root/"docs/LICENSE", "licenses/CC-BY-SA-4.0.txt")
     copy(root/"docs/licensing.md", "licenses/Giftia.md")
     for source, expected in {
         "NVEnc/NVEnc_readme.txt": "090e8a995d568bc61c943e549702785b74dd964e9713391b5cbbe38aa7730cc7",

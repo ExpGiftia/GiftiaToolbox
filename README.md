@@ -4,6 +4,8 @@
 
 通过图形界面配置编码、音轨和字幕，批量处理视频。项目借鉴了小丸工具箱的工作流，由社区独立开发。
 
+[文档许可 · CC BY-SA 4.0（允许商用）](docs/LICENSE)  ·  [主程序代码 · PolyForm Noncommercial 1.0.0](LICENSE)
+
 ## 下载 v0.1.0
 
 | 平台 | 安装包 | 使用方法 |
@@ -13,7 +15,7 @@
 
 [正式版与 SHA-256 校验](https://github.com/ExpGiftia/GiftiaToolbox/releases/tag/v0.1.0) · [Windows 功能核对](docs/windows-checks.md) · [macOS 使用与构建](docs/macos.md)
 
-两个安装包均内置 **简体中文、繁體中文、English、日本語**。Windows 进入“设置 → 界面语言”，Mac 点击左下角齿轮或使用 ⌘,。切换后保留选择，无需下载语言包。系统对话框、外部编码器日志与第三方帮助可能采用其他语言。
+两个安装包均内置 **简体中文、繁體中文、English、日本語**。Windows 进入“设置 → 界面语言”，Mac 点击左下角齿轮或使用 ⌘,。切换后主界面立即更新并保存选择，无需重启或下载语言包。系统对话框、外部编码器日志与第三方帮助可能采用其他语言。
 
 Mac 版使用 SwiftUI，支持 x264、x265 和 VideoToolbox 硬件编码（H.264 8-bit、HEVC 8/10-bit）。可批量压制、烧录字幕，并通过原生 AviSynth+ 读取可信的 YV12 脚本。Mac 版仅移植了 Vmoe 的 Packed Lines 解包功能，完整 Vmoe 特效请用 Windows 版。以下介绍适用于 Windows。
 
@@ -103,5 +105,7 @@ Windows 版使用 C++20 和 Qt 6。独立包内置 Patman x264、x265、FFmpeg�
 参见 [Windows 构建和依赖说明](docs/build.md)。仓库提供源码、资源、测试和打包脚本。Windows 发布包内的工具无需在首次启动时联网下载。第三方工具归各自作者所有，Lucide 图标授权见 [LICENSE-lucide](assets/LICENSE-lucide)。
 
 ## 许可证
+
+本项目的原创文档默认采用 [CC BY-SA 4.0 国际版](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)，包括本 README、`docs/` 下的说明和 Windows 使用说明。**允许商业使用、复制和改编文档**。分享时请适当署名、附上许可链接并标明修改，分享改编版本时须按相同或兼容的许可授权。详见[适用范围和署名示例](docs/licensing.md#原创文档)。
 
 GiftiaToolbox 自有代码采用 [PolyForm Noncommercial 1.0.0](LICENSE)。允许非商业使用与修改。独立 AVS 辅助程序和移植插件另按 GPLv3 提供。Giftia 主程序的商业用途通常需另获授权，教育、公共研究、慈善等机构的使用适用许可列明的例外。再分发时请保留相应许可与声明。第三方工具、库和图标沿用各自的许可。详见[授权范围、第三方来源与 NVEncC 分发说明](docs/licensing.md)。

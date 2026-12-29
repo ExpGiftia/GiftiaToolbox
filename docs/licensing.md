@@ -1,5 +1,18 @@
 # GiftiaToolbox 授权与第三方说明
 
+## 原创文档
+
+除非另有标注，ExpGiftia / GiftiaToolbox 的原创文档默认使用 [知识共享署名—相同方式共享 4.0 国际许可协议](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans)（`CC-BY-SA-4.0`）。适用于根目录 README、`docs/` 内的原创说明、`windows/README.txt` 以及项目发布说明。仓库中的 [docs/LICENSE](https://github.com/ExpGiftia/GiftiaToolbox/blob/main/docs/LICENSE) 提供[官方许可全文](https://creativecommons.org/licenses/by-sa/4.0/legalcode.zh-hans)。
+
+- 允许复制、分发、翻译和改编这些文档，包括用于商业目的。
+- 分享时请保留作者及相关声明，注明来源，附上许可链接，标明所做修改并保留此前的修改说明。不得暗示作者为使用者背书。
+- 分享改编作品时，须按 CC BY-SA 4.0 或该协议允许的兼容许可授权改编部分。不得施加限制接收者行使许可权利的额外条款或技术措施。
+- 本许可不涵盖软件及代码片段、商标、图标、第三方内容、许可证原文和已单独授权的材料。文档的商用许可不授予主程序的商业使用权。
+
+署名示例（请按实际情况修改）
+
+> 改编自 ExpGiftia 的 [GiftiaToolbox 使用文档](https://github.com/ExpGiftia/GiftiaToolbox)，按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 提供。本版本调整了章节顺序并补充了操作示例。
+
 ## 自有代码
 
 本仓库的 GiftiaToolbox 原创代码（Windows 和 macOS 界面、任务调度及构建脚本等）按 [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) 提供。SPDX 标识为 `PolyForm-Noncommercial-1.0.0`，完整英文条款见[仓库 LICENSE](../LICENSE)。本说明便于阅读，授权范围以英文条款为准。
@@ -15,7 +28,7 @@ Mac 版的 `macos/avs/` 是单独的 GPL-3.0-only 辅助程序和适配插件，
 
 ## 组件边界
 
-上述非商业条款仅适用于 Giftia 的自有部分。第三方程序、库、图标、字体、预设和文档保留原有授权。第三方自由软件允许的使用、修改、替换与再分发权利不受本项目条款限制。分发修改包时须分别满足各组件的条款。
+上述非商业条款仅适用于按 PolyForm 授权的 Giftia 自有代码。第三方程序、库、图标、字体、预设和文档保留原有授权。第三方自由软件允许的使用、修改、替换与再分发权利不受本项目条款限制。分发修改包时须分别满足各组件的条款。
 
 | 组件 | 使用方式与许可资料 |
 | --- | --- |
