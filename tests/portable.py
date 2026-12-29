@@ -54,3 +54,32 @@ levels = [max(pixels[n*size:(n+1)*size]) for n in (1, 15, 28)]
 assert levels[0] < 30 and levels[1] > 155 and levels[2] < 30, levels
 assert not list(work.glob(".xw-*"))
 print("PASS portable PATH, Chinese paths, timed SRT and FFmpeg tools:", len(files), levels)
+
+# Exercise the exact NVEncC command builder without pretending a GPU ran the plan.
+def preview(should_work=True, **options):
+    entry = dict(input=str(source), preview=True, **options)
+    spec.write_text(json.dumps([entry]), encoding="utf8")
+    result = subprocess.run([app, "--batch", spec], cwd=work, env=env, timeout=30)
+    text = spec.with_suffix(".json.log").read_text(encoding="utf8")
+    assert result.returncode == (0 if should_work else 1), text
+    return text
+
+for mode, rate in [("nv7000", 7000), ("nv10000", 10000), ("nvBili", 6000)]:
+    text = preview(mode=mode)
+    for token in ("--preset P7", "--tune hq", "--multipass 2pass-full", "--lookahead 32",
+                  "--aq-temporal", "--vbr " + str(rate)):
+        assert token in text, text
+fast = preview(mode="nvFast")
+assert "--preset P1" in fast and "--avhw" in fast and "--y4m" not in fast
+for option in [dict(subMode="auto"), dict(size="720"), dict(avs="bridge")]:
+    text = preview(mode="nvFast", **option)
+    assert "--y4m" in text and "--avhw" not in text, text
+raw = preview(mode="nv7000", rawNv=True, gpuExtra="--codec hevc --audio-copy")
+assert "--codec hevc --audio-copy" in raw and "--preset P7" not in raw and "[封装" not in raw
+index = source.with_suffix(".idx")
+index.touch()
+assert ".sub" in preview(False, subRenderer="vob", subMode="auto")
+index.with_suffix(".sub").touch()
+dvd = preview(subRenderer="vob", subMode="auto")
+assert "VobSub(last" in dvd and "captions.idx" in dvd
+print("PASS NVEnc presets, AVS/filter pipes, native options and DVD pair checks (plans only)")

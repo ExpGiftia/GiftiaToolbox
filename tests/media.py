@@ -41,7 +41,7 @@ assert p.returncode==0
 outputs=[Path(s[3:]) for s in report.splitlines() if s.startswith("OK ")]
 assert len(outputs)==len(tasks)
 vs=[probe(f) for f in outputs]
-print([(v["field_order"],v["pix_fmt"],v["avg_frame_rate"]) for v in vs])
+print([(v.get("field_order", "unspecified"),v["pix_fmt"],v["avg_frame_rate"]) for v in vs])
 assert Fraction(vs[0]["avg_frame_rate"])==60
 assert vs[1]["pix_fmt"]=="yuv420p10le"
 assert vs[2]["field_order"]=="progressive" and vs[3]["field_order"]=="tt"
