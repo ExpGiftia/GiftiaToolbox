@@ -85,10 +85,10 @@ class TaskRun final : public QObject {
         errorWindow = d;
         d->setWindowIcon(QIcon(picture("logo", {64, 64})));
         d->setAttribute(Qt::WA_DeleteOnClose);
-        d->setWindowTitle(uiText("Giftia 工具箱  ·  压制失败"));
+        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  压制失败")); });
         d->setMinimumWidth(510);
         auto l = col(d, 20, 12);
-        l->addWidget(label(uiText("压制失败"), "h2"));
+        l->addWidget(liveLabel("压制失败", "h2"));
         auto scroll = new QScrollArea;
         scroll->setWidgetResizable(true);
         scroll->setFixedHeight(84);
@@ -98,10 +98,10 @@ class TaskRun final : public QObject {
         errorSummary->setAlignment(Qt::AlignLeft | Qt::AlignTop);
         scroll->setWidget(errorSummary);
         l->addWidget(scroll);
-        l->addWidget(label(uiText("批次结束后，可在任务管理中将未完成项退回队列。"), "muted"));
+        l->addWidget(liveLabel("批次结束后，可在任务管理中将未完成项退回队列。", "muted"));
         bool saved = !logError && QFileInfo(logFile).size() > 0;
         auto help =
-            label(saved ? uiText("寻求帮助时，请附上本次压制日志和报错截图。分享前请检查并遮挡私人路径等敏感信息。")
+            liveLabel(saved ? QString("寻求帮助时，请附上本次压制日志和报错截图。分享前请检查并遮挡私人路径等敏感信息。")
                         : uiText("日志写入失败，请检查磁盘空间和 log 目录权限。寻求帮助时，请附上报错截图。"),
                   "tip");
         l->addWidget(help);
@@ -114,16 +114,16 @@ class TaskRun final : public QObject {
         auto actions = row();
         l->addLayout(actions);
         if (saved) {
-            actions->addWidget(button(uiText("打开日志"), "file", "soft", [path = logFile] { openPath(path); }));
-            actions->addWidget(button(uiText("定位文件"), "folder-open", "", [path = logFile] {
+            actions->addWidget(liveButton("打开日志", "file", "soft", [path = logFile] { openPath(path); }));
+            actions->addWidget(liveButton("定位文件", "folder-open", "", [path = logFile] {
                 auto exe = qEnvironmentVariable("SystemRoot") + "/explorer.exe";
                 if (!QProcess::startDetached(exe, {"/select,", native(path)}))
                     openPath(QFileInfo(path).absolutePath());
             }));
         } else
-            actions->addWidget(button(uiText("查看控制台"), "terminal", "soft", [this] { openConsole(); }));
+            actions->addWidget(liveButton("查看控制台", "terminal", "soft", [this] { openConsole(); }));
         actions->addStretch();
-        actions->addWidget(button(uiText("知道了"), "check", "primary", [d] { d->close(); }));
+        actions->addWidget(liveButton("知道了", "check", "primary", [d] { d->close(); }));
         d->show();
         d->raise();
         d->activateWindow();
@@ -301,13 +301,13 @@ class TaskRun final : public QObject {
         auto d = new QDialog(nullptr, Qt::Window);
         console = d;
         d->setAttribute(Qt::WA_DeleteOnClose);
-        d->setWindowTitle(uiText("Giftia 工具箱  ·  编码控制台  ·  ") + title);
+        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  编码控制台  ·  ") + title); });
         d->setWindowIcon(QIcon(picture("logo", {64, 64})));
         d->resize(QSize(840, 500).boundedTo(d->screen()->availableGeometry().size() - QSize(36, 58)));
         auto l = col(d, 16, 12);
         auto top = row();
         l->addLayout(top);
-        top->addWidget(label(uiText("编码控制台"), "h2"));
+        top->addWidget(liveLabel("编码控制台", "h2"));
         top->addStretch();
         auto state = label(summary(), "accent");
         top->addWidget(state);
@@ -323,10 +323,10 @@ class TaskRun final : public QObject {
         l->addWidget(bar);
         auto bottom = row();
         l->addLayout(bottom);
-        auto follow = new QCheckBox(uiText("自动滚动"));
+        auto follow = liveText(new QCheckBox, "自动滚动");
         follow->setChecked(true);
         bottom->addWidget(follow);
-        bottom->addWidget(button(uiText("复制"), "copy", "flat", [outputView] {
+        bottom->addWidget(liveButton("复制", "copy", "flat", [outputView] {
             auto cur = outputView->textCursor();
             if (cur.hasSelection())
                 outputView->copy();
@@ -334,15 +334,15 @@ class TaskRun final : public QObject {
                 QApplication::clipboard()->setText(outputView->toPlainText());
         }));
         bottom->addStretch();
-        bottom->addWidget(button(uiText("日志"), "file", "flat", [this] {
+        bottom->addWidget(liveButton("日志", "file", "flat", [this] {
             if (QFileInfo::exists(logFile))
                 openPath(logFile);
         }));
-        auto pause = button(uiText("暂停"), "pause", "soft", [this, d] { pauseOrResume(d); });
-        auto stop = button(uiText("终止"), "square", "", [this, d] { cancel(d); });
+        auto pause = liveButton("暂停", "pause", "soft", [this, d] { pauseOrResume(d); });
+        auto stop = liveButton("终止", "square", "", [this, d] { cancel(d); });
         bottom->addWidget(pause);
         bottom->addWidget(stop);
-        bottom->addWidget(button(uiText("关闭"), "", "", [d] { d->close(); }));
+        bottom->addWidget(liveButton("关闭", "", "", [d] { d->close(); }));
         auto timer = new QTimer(d);
         auto refresh = [=, this, cursor = qint64(0)]() mutable {
             QStringList added;
@@ -380,7 +380,7 @@ class TaskRun final : public QObject {
         }
         auto d = new QDialog(nullptr, Qt::Window);
         d->setAttribute(Qt::WA_DeleteOnClose);
-        d->setWindowTitle(uiText("Giftia 工具箱  ·  ") + title);
+        onLanguage(d, [this, d] { d->setWindowTitle(uiText("Giftia 工具箱  ·  ") + title); });
         d->setWindowIcon(host->windowIcon());
         d->resize(710, 236);
         auto box = col(d, 12);
@@ -398,7 +398,11 @@ class TaskRun final : public QObject {
         name->setToolTip(title);
         header->addWidget(name);
         header->addStretch();
-        header->addWidget(label(num(plan.lanes) + uiText(" 路  ·  ") + num(plan.count) + uiText(" 项"), "badge"));
+        auto badge = label("", "badge");
+        onLanguage(badge, [this, badge] {
+            badge->setText(num(plan.lanes) + uiText(" 路  ·  ") + num(plan.count) + uiText(" 项"));
+        });
+        header->addWidget(badge);
         auto state = label(summary(), "accent");
         l->addWidget(state);
         auto progress = new QProgressBar;
@@ -413,32 +417,32 @@ class TaskRun final : public QObject {
         details->hide();
         auto actions = row();
         l->addLayout(actions);
-        auto show = button(uiText("明细"), "list", "flat", [details] { details->setVisible(!details->isVisible()); });
+        auto show = liveButton("明细", "list", "flat", [details] { details->setVisible(!details->isVisible()); });
         actions->addWidget(show);
-        actions->addWidget(button(uiText("控制台"), "terminal", "flat", [this] { openConsole(); }));
-        auto folder = button(uiText("目录"), "folder-open", "flat", [this] {
+        actions->addWidget(liveButton("控制台", "terminal", "flat", [this] { openConsole(); }));
+        auto folder = liveButton("目录", "folder-open", "flat", [this] {
             if (!output.isEmpty())
                 openPath(QFileInfo(output).absolutePath());
         });
         actions->addWidget(folder);
         actions->addStretch();
-        auto back = button(uiText("退回队列"), "list-restart", "soft", retry);
+        auto back = liveButton("退回队列", "list-restart", "soft", retry);
         if (separate)
             back->hide();
         actions->addWidget(back);
-        auto pause = button(uiText("暂停"), "pause", "soft", [=, this] { pauseOrResume(host); });
+        auto pause = liveButton("暂停", "pause", "soft", [=, this] { pauseOrResume(host); });
         actions->addWidget(pause);
-        auto stop = button(uiText("终止"), "square", "", [=, this] { cancel(host); });
+        auto stop = liveButton("终止", "square", "", [=, this] { cancel(host); });
         actions->addWidget(stop);
         QPushButton *split = nullptr;
         if (!separate) {
-            split = button(uiText("分离窗口"), "external-link", "", [=, this] {
+            split = liveButton("分离窗口", "external-link", "", [=, this] {
                 if (!finished || floating)
                     openProgress(host, manage);
             });
             actions->addWidget(split);
         } else {
-            actions->addWidget(button(uiText("回到主界面"), "layers", "", [this] {
+            actions->addWidget(liveButton("回到主界面", "layers", "", [this] {
                 if (floating)
                     floating->close();
             }));

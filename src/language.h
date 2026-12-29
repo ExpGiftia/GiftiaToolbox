@@ -30,6 +30,17 @@ inline QString lookup(const QString &text, int language) {
     auto start = text.indexOf(key);
     return text.left(start) + value + text.mid(start + key.size());
 }
+// Only GUI-thread widgets subscribe. Worker threads use the atomic language index.
+class Changes final : public QObject {
+    Q_OBJECT
+  public:
+    static Changes &instance() {
+        static Changes events;
+        return events;
+    }
+  signals:
+    void changed();
+};
 class Buttons final : public QTranslator {
 public:
     bool isEmpty() const override { return false; }

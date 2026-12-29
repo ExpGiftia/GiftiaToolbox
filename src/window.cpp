@@ -152,16 +152,31 @@ QPushButton *button(QString text, QString glyph, QString role, Action act) {
     QObject::connect(b, &QPushButton::clicked, b, [act] { act(); });
     return b;
 }
+// Keep the source key on persistent controls. Distinct strings can share a translation.
+void onLanguage(QObject *owner, Action render) {
+    render();
+    QObject::connect(&Language::Changes::instance(), &Language::Changes::changed, owner, render);
+}
+template<class T> T *liveText(T *w, QString key) {
+    onLanguage(w, [w, key] { w->setText(uiText(key)); });
+    return w;
+}
+QPushButton *liveButton(QString key, QString glyph, QString role, Action action) {
+    return liveText(button(key, glyph, role, action), key);
+}
+QLabel *liveLabel(QString key, QString role) {
+    return liveText(label(key, role), key);
+}
 QFrame *rule() {
     auto r = panel("rule");
     r->setFixedHeight(1);
     return r;
 }
-QWidget *field(QString title, QWidget *widget) {
+QWidget *field(QString title, QWidget *widget, bool live = false) {
     auto w = panel();
     auto l = col(w, 0, 6);
     if (!title.isEmpty())
-        l->addWidget(label(title, "label"));
+        l->addWidget(live ? liveLabel(title, "label") : label(title, "label"));
     l->addWidget(widget);
     return w;
 }
@@ -869,30 +884,14 @@ class Studio final : public QWidget {
         task->start(QCoreApplication::applicationFilePath(), {"--update-ffmpeg"});
     }
     void changeLanguage(int next) {
-        int old = Language::index().exchange(next);
-        if (old == next) return;
+        if (next < 0 || next >= Language::codes.size() || Language::index().exchange(next) == next)
+            return;
         localSettings().setValue("language", Language::codes.at(next));
-        // Relabel static controls. Rebuild the active page from the original options.
-        QHash<QString, QString> labels;
-        const auto &table = Language::strings().at(old);
-        for (auto i = table.begin(); i != table.end(); ++i)
-            labels.insert(i.value().toString(), uiText(i.key()));
-        auto translated = [&](QString text) {
-            auto key = text.trimmed();
-            if (!key.isEmpty() && labels.contains(key))
-                text.replace(text.indexOf(key), key.size(), labels.value(key));
-            return text;
-        };
-        setWindowTitle(uiText("Giftia 工具箱"));
-        for (auto w : findChildren<QWidget *>()) {
-            if (auto b = qobject_cast<QAbstractButton *>(w)) b->setText(translated(b->text()));
-            if (auto t = qobject_cast<QLabel *>(w); t && !t->text().isEmpty()) t->setText(translated(t->text()));
-            if (auto e = qobject_cast<QLineEdit *>(w)) e->setPlaceholderText(translated(e->placeholderText()));
-            if (!w->toolTip().isEmpty()) w->setToolTip(translated(w->toolTip()));
+        emit Language::Changes::instance().changed();
+        for (int i = 0; i < list->count(); ++i) {
+            auto item = list->item(i);
+            renderRow(item, item->data(SettingsRole).toJsonObject());
         }
-        for (int i = 0; i < naming->count(); ++i)
-            naming->setItemText(i, translated(naming->itemText(i)));
-        profiles->setItemText(0, uiText("我的预设"));
         redraw();
         refreshMedia();
         updateFooter();
@@ -1323,15 +1322,19 @@ class Studio final : public QWidget {
         if (!item || busy)
             return;
         item->setData(SettingsRole, opt);
+        renderRow(item, opt);
+    }
+    void renderRow(QListWidgetItem *item, const Json &settings) {
+        auto value = [&](const QString &key) { return settings.value(key).toString(); };
         if (item->data(Qt::UserRole + 1).toBool())
             return;
         auto name = QFileInfo(item->data(Qt::UserRole).toString()).fileName();
         QString mode = value("mode");
         QString size = value("size") == "source"   ? uiText("原尺寸")
-                       : value("size") == "custom" ? num(opt["w"].toInt()) + "×" + num(opt["h"].toInt())
+                       : value("size") == "custom" ? num(settings["w"].toInt()) + "×" + num(settings["h"].toInt())
                                                    : value("size") + "p";
-        QString detail = mode == "crf"           ? "x264  ·  CRF " + QString::number(opt["crf"].toDouble())
-                         : mode == "abr"         ? "x264  ·  " + num(opt["rate"].toInt()) + "k"
+        QString detail = mode == "crf"           ? "x264  ·  CRF " + QString::number(settings["crf"].toDouble())
+                         : mode == "abr"         ? "x264  ·  " + num(settings["rate"].toInt()) + "k"
                          : mode == "uhd"         ? "x264  ·  CRF 18"
                          : mode == "nvFast"      ? uiText("NVEnc 极速")
                          : mode == "bili"        ? uiText("B 站 6000")
@@ -1949,10 +1952,10 @@ class Studio final : public QWidget {
         auto l = col(management, 20);
         auto top = row();
         l->addLayout(top);
-        top->addWidget(label(uiText("任务管理"), "h2"));
+        top->addWidget(liveLabel("任务管理", "h2"));
         top->addWidget(managerSummary = label("", "accent"));
         top->addStretch();
-        top->addWidget(button(uiText("清理已完成"), "trash-2", "flat", [this] {
+        top->addWidget(liveButton("清理已完成", "trash-2", "flat", [this] {
             for (auto t : entries.keys())
                 if (t->finished && !t->floating && !t->console && !t->errorWindow) {
                     TaskRun::all.removeOne(t);
@@ -1961,7 +1964,7 @@ class Studio final : public QWidget {
                 }
             noTasks->setVisible(entries.isEmpty());
         }));
-        top->addWidget(button(uiText("添加新任务"), "plus", "primary", [this] {
+        top->addWidget(liveButton("添加新任务", "plus", "primary", [this] {
             if (busy)
                 return;
             manageTasks(false);
@@ -1974,7 +1977,7 @@ class Studio final : public QWidget {
         auto container = panel();
         area->setWidget(container);
         cards = col(container, 2);
-        noTasks = label(uiText("当前没有任务。可在单文件或队列中添加素材。"), "tip");
+        noTasks = liveLabel("当前没有任务。可在单文件或队列中添加素材。", "tip");
         cards->addWidget(noTasks);
         cards->addStretch();
         management->hide();
@@ -2181,7 +2184,7 @@ class Studio final : public QWidget {
                 opt[it.key()] = it.value();
         }
         setObjectName("root");
-        setWindowTitle(uiText("Giftia 工具箱"));
+        onLanguage(this, [this] { setWindowTitle(uiText("Giftia 工具箱")); });
         setWindowIcon(QIcon(picture("logo", {64, 64})));
         setAcceptDrops(true);
         setMinimumSize(900, 415);
@@ -2195,18 +2198,18 @@ class Studio final : public QWidget {
         auto logo = label("");
         logo->setPixmap(picture("logo", {40, 40}));
         top->addWidget(logo);
-        top->addWidget(label(uiText("Giftia 工具箱"), "h1"));
+        top->addWidget(liveLabel("Giftia 工具箱", "h1"));
         top->addStretch();
         auto segment = panel("segment");
         segment->setFixedHeight(45);
         auto modes = row(segment, 4, 3);
         top->addWidget(segment);
-        one = button(uiText("  单文件"), "file-video", "seg", [this] {
+        one = liveButton("  单文件", "file-video", "seg", [this] {
             manageTasks(false);
             if (queue)
                 setQueue(false);
         });
-        many = button(uiText("  队列"), "list-video", "seg", [this] {
+        many = liveButton("  队列", "list-video", "seg", [this] {
             manageTasks(false);
             if (!queue)
                 setQueue(true);
@@ -2216,7 +2219,7 @@ class Studio final : public QWidget {
             b->setFixedWidth(98);
             modes->addWidget(b);
         }
-        managerButton = button(uiText("任务管理"), "layers", "seg", [this] { manageTasks(true); });
+        managerButton = liveButton("任务管理", "layers", "seg", [this] { manageTasks(true); });
         managerButton->setCheckable(true);
         managerButton->setFixedWidth(148);
         modes->addWidget(managerButton);
@@ -2225,6 +2228,7 @@ class Studio final : public QWidget {
         profiles->setView(new QListView);
         profiles->setFixedWidth(140);
         reloadProfiles();
+        onLanguage(profiles, [this] { profiles->setItemText(0, uiText("我的预设")); });
         connect(profiles, &QComboBox::activated, this, [this](int i) {
             if (i > 0) {
                 manageTasks(false);
@@ -2236,10 +2240,10 @@ class Studio final : public QWidget {
             if (!busy)
                 profileMenu();
         });
-        saveBtn->setToolTip(uiText("保存、导入、导出与分享预设"));
+        onLanguage(saveBtn, [saveBtn] { saveBtn->setToolTip(uiText("保存、导入、导出与分享预设")); });
         top->addWidget(saveBtn);
         auto info = button("", "circle-help", "flat", [this] { about(); });
-        info->setToolTip(uiText("关于 Giftia 工具箱"));
+        onLanguage(info, [info] { info->setToolTip(uiText("关于 Giftia 工具箱")); });
         top->addWidget(info);
         body = panel();
         root->addWidget(body, 1);
@@ -2256,12 +2260,12 @@ class Studio final : public QWidget {
         a->setSizeConstraint(QLayout::SetMinimumSize);
         auto title = row();
         a->addLayout(title);
-        mediaTitle = label(uiText("输入素材"), "h2");
+        mediaTitle = liveLabel("输入素材", "h2");
         title->addWidget(mediaTitle);
         count = label("0", "badge");
         title->addWidget(count);
         title->addStretch();
-        add = button(uiText(" 添加文件"), "plus", "soft", [this] { pick(); });
+        add = liveButton(" 添加文件", "plus", "soft", [this] { pick(); });
         title->addWidget(add);
         mediaBox = col(nullptr, 0, 11);
         a->addLayout(mediaBox, 1);
@@ -2272,16 +2276,20 @@ class Studio final : public QWidget {
         a->addWidget(rule());
         auto output = row();
         a->addLayout(output);
-        output->addWidget(label(uiText("输出设置"), "h2"));
+        output->addWidget(liveLabel("输出设置", "h2"));
         output->addStretch();
-        naming = choice(
-            "naming",
-            {{"classic", uiText("小丸后缀")}, {"elegant", uiText("雅致后缀")}, {"detail", uiText("详细后缀")}, {"plain", uiText("无后缀")}});
+        const Options suffixes = {{"classic", "小丸后缀"}, {"elegant", "雅致后缀"},
+                                  {"detail", "详细后缀"}, {"plain", "无后缀"}};
+        naming = choice("naming", suffixes);
         naming->setMinimumWidth(116);
-        naming->setToolTip(uiText("小丸  ·  片名_x264.mp4\n雅致  ·  片名 [x264].mp4\n详细  ·  ") +
-                           uiText("片名_x264_Bili_6000.mp4\n多编码器自动标注版本，输入素材受保护。"));
+        onLanguage(naming, [this, suffixes] {
+            for (int i = 0; i < suffixes.size(); ++i)
+                naming->setItemText(i, uiText(suffixes.at(i).second));
+            naming->setToolTip(uiText("小丸  ·  片名_x264.mp4\n雅致  ·  片名 [x264].mp4\n详细  ·  ") +
+                               uiText("片名_x264_Bili_6000.mp4\n多编码器自动标注版本，输入素材受保护。"));
+        });
         output->addWidget(naming);
-        output->addWidget(button(uiText(" 打开目录"), "folder-open", "flat", [this] {
+        output->addWidget(liveButton(" 打开目录", "folder-open", "flat", [this] {
             auto dir = value("out");
             if (dir.isEmpty())
                 dir = QFileInfo(lastOutput.isEmpty() ? selected() : lastOutput).absolutePath();
@@ -2290,9 +2298,10 @@ class Studio final : public QWidget {
             else
                 message(uiText("输出目录尚未创建。"));
         }));
-        a->addWidget(field(uiText("保存位置"), browse("out", uiText("与源文件相同的目录"))));
-        a->addWidget(pairOf(field(uiText("文件名  ·  留空使用预览名称"), baseName = line("name", uiText("沿用源文件名"))),
-                            field(uiText("封装格式"), format = choice("container", {{"mp4", "MP4"}, {"mkv", "MKV"}})),
+        a->addWidget(field("保存位置", browse("out", ""), true));
+        onLanguage(out, [this] { out->setPlaceholderText(uiText("与源文件相同的目录")); });
+        a->addWidget(pairOf(field("文件名  ·  留空使用预览名称", baseName = line("name", ""), true),
+                            field("封装格式", format = choice("container", {{"mp4", "MP4"}, {"mkv", "MKV"}}), true),
                             2, 1));
         connect(baseName, &QLineEdit::textEdited, this, [this] { updateName(); });
         auto b = col(right, 0, 0);
@@ -2301,11 +2310,11 @@ class Studio final : public QWidget {
         b->addWidget(tabs);
         auto navrow = row(tabs, 0, 1);
         navrow->setContentsMargins(8, 0, 8, 0);
-        Options pages = {{"video", uiText("视频")},  {"audio-lines", uiText("音频")}, {"captions", uiText("字幕")}, {"code-xml", "AVS"},
-                         {"wrench", uiText("工具")}, {"info", "MediaInfo"},   {"settings", uiText("设置")}};
+        Options pages = {{"video", "视频"},  {"audio-lines", "音频"}, {"captions", "字幕"}, {"code-xml", "AVS"},
+                         {"wrench", "工具"}, {"info", "MediaInfo"},   {"settings", "设置"}};
         for (auto pair : pages) {
             int i = nav.size();
-            auto tab = button(" " + pair.second, pair.first, "tab", [this, i] { showPage(i); });
+            auto tab = liveButton(" " + pair.second, pair.first, "tab", [this, i] { showPage(i); });
             tab->setStyleSheet("padding:0 3px;");
             tab->setCheckable(true);
             nav << tab;
@@ -2332,7 +2341,7 @@ class Studio final : public QWidget {
                 refreshMedia();
             }
         });
-        reset->setToolTip(uiText("恢复内置默认参数"));
+        onLanguage(reset, [this] { reset->setToolTip(uiText("恢复内置默认参数")); });
         reset->setParent(right);
         reset->hide();
         scroll = new QScrollArea;
@@ -2360,15 +2369,15 @@ class Studio final : public QWidget {
         stats->addWidget(progress);
         summary = label("", "muted");
         bottom->addWidget(summary);
-        bottom->addWidget(button(uiText(" 命令预览"), "terminal", "", [this] { preview(); }));
-        stop = button(uiText(" 取消启动"), "square", "", [this] {
+        bottom->addWidget(liveButton(" 命令预览", "terminal", "", [this] { preview(); }));
+        stop = liveButton(" 取消启动", "square", "", [this] {
             pendingChecks.clear();
             lock(false);
             status->setText(uiText("已取消启动，未写入成品"));
         });
         bottom->addWidget(stop);
         stop->hide();
-        start = button(uiText("  开始压制"), "play", "primary", [this] { execute(); });
+        start = liveButton("  开始压制", "play", "primary", [this] { execute(); });
         start->setMinimumWidth(153);
         bottom->addWidget(start);
         connect(list, &QListWidget::currentItemChanged, this, [this](auto *next, auto *prev) {

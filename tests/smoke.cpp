@@ -205,7 +205,31 @@ int main(int argc, char **argv) {
         expect(click(t), "tab switch");
     expect(click("MediaInfo") && click("原始模式") && click("整理视图"), "MediaInfo views");
     expect(click("设置"), "dedicated settings tab");
-    for (int i : {2, 3, 1, 0}) {
+    struct DialogWatch final : QObject {
+        bool shown = false;
+        bool eventFilter(QObject *obj, QEvent *event) override {
+            if (event->type() == QEvent::Show)
+                if (auto dialog = qobject_cast<QDialog *>(obj)) {
+                    shown = true;
+                    QTimer::singleShot(0, dialog, &QDialog::reject);
+                }
+            return false;
+        }
+    } watch;
+    a.installEventFilter(&watch);
+    const auto selectedRow = list->currentRow();
+    const auto untouched = list->item(1 - selectedRow)->data(Qt::UserRole + 2).toJsonObject();
+    const auto hasButton = [&](const QString &key) {
+        for (auto b : w.findChildren<QPushButton *>())
+            if (b->isVisible() && b->text().trimmed() == uiText(key)) return true;
+        return false;
+    };
+    const auto hasLabel = [&](const QString &key) {
+        for (auto l : w.findChildren<QLabel *>())
+            if (l->isVisible() && l->text() == uiText(key)) return true;
+        return false;
+    };
+    for (int i : {2, 3, 1, 3, 2, 0}) {
         auto languages = w.findChild<QComboBox *>("uiLanguage");
         expect(languages && languages->count() == 4, "four built-in languages");
         languages->setCurrentIndex(i);
@@ -213,7 +237,25 @@ int main(int argc, char **argv) {
         pump();
         expect(Language::strings().at(i).size() >= 700 && w.windowTitle() == uiText("Giftia 工具箱") &&
                localSettings().value("language") == Language::codes.at(i), "switch UI and persist language");
+        expect(!watch.shown && !QApplication::activeModalWidget() && w.isVisible(),
+               "live language switch without dialogs or restart");
+        expect(hasButton("设置") && hasButton("视频") && hasButton("打开目录") && hasButton("命令预览") &&
+               hasButton("开始队列") && hasLabel("界面语言") && hasLabel("保存位置") && hasLabel("外观"),
+               "live tabs, settings, footer and output controls");
+        bool namingOK = false, profileOK = false;
+        for (auto c : w.findChildren<QComboBox *>()) {
+            if (c->property("optionKey") == "naming")
+                namingOK = c->itemText(2) == uiText("详细后缀") &&
+                    c->toolTip().endsWith(uiText("片名_x264_Bili_6000.mp4\n多编码器自动标注版本，输入素材受保护。"));
+            if (c->property("optionKey") == "profiles")
+                profileOK = c->itemText(0) == uiText("我的预设");
+        }
+        expect(namingOK && profileOK, "live naming tooltip, suffixes and preset menu");
+        expect(list->count() == 2 && list->currentRow() == selectedRow &&
+               list->item(1 - selectedRow)->data(Qt::UserRole + 2).toJsonObject() == untouched,
+               "language change preserves queue and independent options");
     }
+    a.removeEventFilter(&watch);
     QComboBox *theme = nullptr;
     for (auto c : w.findChildren<QComboBox *>())
         if (c->property("appearance").toBool())

@@ -14,7 +14,8 @@ add_dependencies(GiftiaToolbox GiftiaBrand)
 target_include_directories(GiftiaToolbox PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_options(GiftiaToolbox PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<COMPILE_LANGUAGE:CXX>:/MP> $<$<COMPILE_LANGUAGE:CXX>:/permissive->)
 target_link_libraries(GiftiaToolbox PRIVATE Qt6::Widgets Qt6::Svg Qt6::Network)
-set_target_properties(GiftiaToolbox PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
+target_sources(GiftiaToolbox PRIVATE src/language.h)
+set_target_properties(GiftiaToolbox PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
 
 
 
@@ -23,5 +24,6 @@ if(GIFTIA_TESTS)
   add_executable(GiftiaSmoke tests/smoke.cpp)
   target_compile_options(GiftiaSmoke PRIVATE /utf-8 /permissive-)
   target_link_libraries(GiftiaSmoke PRIVATE Qt6::Widgets Qt6::Svg Qt6::Network)
-  set_target_properties(GiftiaSmoke PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
+  target_sources(GiftiaSmoke PRIVATE src/language.h)
+  set_target_properties(GiftiaSmoke PROPERTIES AUTOMOC ON RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
 endif()
