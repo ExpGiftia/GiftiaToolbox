@@ -9,7 +9,7 @@ inline QString home() {
     return QCoreApplication::applicationDirPath();
 }
 inline QString tool(QString file) {
-    return QDir::cleanPath(home() + "/../tools/" + file);
+    return QDir::cleanPath(home() + "/tools/" + file);
 }
 inline QString native(QString s) {
     return QDir::toNativeSeparators(s);

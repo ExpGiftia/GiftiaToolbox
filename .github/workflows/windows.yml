@@ -1,0 +1,68 @@
+name: Windows x64 standalone
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/windows-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Qt and build the application and native tests
+        shell: pwsh
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          if ($LASTEXITCODE) { throw 'aqt installation failed' }
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O C:\Qt --archives qtbase qtsvg
+          if ($LASTEXITCODE) { throw 'Qt installation failed' }
+          ./build.ps1 -Qt C:\Qt\6.8.3\msvc2022_64 -Tests
+      - name: Collect pinned dependencies into a clean directory
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python windows/package.py
+      - name: Test a clean copy outside the source tree
+        shell: pwsh
+        run: |
+          $app = "$env:RUNNER_TEMP\Giftia Test"
+          Copy-Item build\GiftiaToolbox -Destination $app -Recurse
+          Copy-Item GiftiaSmoke.exe $app
+          Copy-Item tests $app -Recurse
+          Set-Location $app
+          New-Item -ItemType Directory build | Out-Null
+          $failed = @()
+          $native = Start-Process .\GiftiaSmoke.exe -PassThru -RedirectStandardOutput build\out.txt -RedirectStandardError build\err.txt
+          if (!$native.WaitForExit(150000)) { $native.Kill($true); $failed += 'timeout' }
+          Get-Content build\out.txt
+          Get-Content build\err.txt | Select-Object -Last 25
+          if ($native.ExitCode -ne 0) { $failed += 'native' }
+          foreach ($test in 'media', 'xyfilter', 'regression', 'integration') {
+            python -u "tests/$test.py" --portable
+            if ($LASTEXITCODE) {
+              $failed += $test
+              Get-ChildItem build -Recurse -Filter '*.detail.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Get-Content -Tail 50
+            }
+          }
+          if ($failed.Count) { throw "Failed checks: $failed" }
+      - name: Archive clean tree
+        shell: pwsh
+        run: |
+          Set-Location build
+          7z a -tzip -mx=5 GiftiaToolbox-0.1.0-Windows-x64.zip GiftiaToolbox
+          if ($LASTEXITCODE) { throw "Archive failed" }
+          7z t GiftiaToolbox-0.1.0-Windows-x64.zip
+          Get-FileHash GiftiaToolbox-0.1.0-Windows-x64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GiftiaToolbox-Windows-x64
+          path: build/GiftiaToolbox-0.1.0-Windows-x64.zip
+          compression-level: 0
+          if-no-files-found: error

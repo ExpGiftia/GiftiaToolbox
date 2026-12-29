@@ -1,0 +1,17 @@
+Giftia 工具箱 0.1.0 · Windows x64
+将整个目录解压到可写位置，双击 GiftiaToolbox.exe。请保留所有子目录。
+默认使用 x264 + FFmpeg AAC，可切换 x265。NVEncC 需要受支持的 NVIDIA 显卡和驱动。
+内置 AviSynth+ x64、FFMS2、xy-VSFilter 和 MediaInfo，无需安装小丸工具箱。
+不提供旧的 32 位兼容包、Nero AAC、Adobe Premiere 或 FrameServer。请仅加载可信的 AVS 脚本。
+
+第三方组件的许可与下载地址见 licenses 和 NVEnc 目录。
+Qt 6.8.3 (LGPLv3, dynamic linking) https://download.qt.io/archive/qt/6.8/6.8.3/submodules/
+FFmpeg 9.1 https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz https://www.gyan.dev/ffmpeg/builds/
+x264 / x265 · GPL https://github.com/Patman86/x264-Mod-by-Patman/tree/0.165.3223%2B44
+https://github.com/Patman86/x265-Mod-by-Patman/tree/4.3%2B22%2B73
+NVEncC https://github.com/rigaya/NVEnc/tree/9.45
+FFMS2 https://github.com/FFMS/ffms2/tree/5.0
+AviSynth+ https://github.com/AviSynth/AviSynthPlus/tree/v3.7.6
+VSFilter https://github.com/Masaiki/xy-VSFilter/tree/20261216 https://github.com/Masaiki/xy-VSFilter/tree/bbedd97
+MediaInfo https://github.com/MediaArea/MediaInfoLib/tree/v26.12
+7-Zip https://www.7-zip.org/ Igor Pavlov

@@ -17,9 +17,13 @@ run("ffmpeg.exe","-v","error","-i",s,"-pix_fmt","bgra","-c:v","rawvideo","-c:a",
 jobs=[]
 def add(input=s,**opts):
     jobs.append(dict(input=str(input),**opts))
-add(also=["x264_32-8bit.exe","x264_32-10bit.exe","x264_64-10bit.exe"])
+variants = ["x264_64-10bit.exe"]
+if "--portable" not in sys.argv:
+    variants += ["x264_32-8bit.exe", "x264_32-10bit.exe"]
+add(also=variants)
 add(mode="abr",avs="bridge",subMode="manual",sub=str(sub))
-add(mode="crf",avs="bridge",avsSource="lw")
+if "--portable" not in sys.argv:
+    add(mode="crf",avs="bridge",avsSource="lw")
 add(mode="x265",avs="bridge")
 add(pr,avs="pr")
 add(mode="bili")
@@ -45,7 +49,7 @@ report=(work/"matrix.json.log").read_text(encoding="utf-8")
 print(report,flush=True)
 assert p.returncode==0
 outputs=[pathlib.Path(s[3:]) for s in report.splitlines() if s.startswith("OK ")]
-assert len(outputs)==len(jobs)+3
+assert len(outputs)==len(jobs)+len(variants)
 for file in outputs:
     info=json.loads(run("ffprobe.exe","-v","error","-of","json","-show_streams",file).stdout)
     streams=info["streams"]
@@ -53,6 +57,7 @@ for file in outputs:
         assert streams[0]["codec_type"]=="audio"
         continue
     v=streams[0]
+    if "x265" in file.name: assert v["codec_name"]=="hevc"
     if "Bili" in file.name:
         assert (v["width"],v["height"])==(1920,1080)
         assert Fraction(v["avg_frame_rate"])==(30 if " 30-" in file.name else 60)

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(GiftiaToolbox VERSION 1.0 LANGUAGES CXX RC)
+project(GiftiaToolbox VERSION 0.1.0 LANGUAGES CXX RC)
 set(CMAKE_CXX_STANDARD 20)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Svg Network)
 add_executable(GiftiaIcon src/icon.cpp)

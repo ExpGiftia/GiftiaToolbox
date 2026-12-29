@@ -81,7 +81,9 @@ inline QString refresh() {
     if (!f.open(QFile::ReadOnly) || !h.addData(&f) || h.result().toHex() != hash.toLatin1())
         throw QString("SHA-256 校验失败，已保留当前版本");
     f.close();
-    auto seven = qEnvironmentVariable("ProgramFiles") + "/7-Zip/7z.exe";
+    auto seven = tool("7za.exe");
+    if (!QFileInfo::exists(seven))
+        seven = qEnvironmentVariable("ProgramFiles") + "/7-Zip/7z.exe";
     QString dest = stage.filePath("bin");
     run(seven, {"e", native(archive), "-o" + native(dest), "-r", "-y", "ffmpeg.exe", "ffprobe.exe"}, 90000);
     if (QFileInfo::exists(home() + "/AviSynth.dll") &&

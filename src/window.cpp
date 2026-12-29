@@ -873,7 +873,7 @@ class Studio final : public QWidget {
             compat = true;
             QSettings().setValue("compat", true);
         });
-        l->addWidget(label("推荐 x264 64 位 8-bit。旧版 32 位 AVS 桥接独立可用。", "muted"));
+        l->addWidget(label("内置 x264 / x265 与 AviSynth+ x64。历史兼容模式需另装 32 位工具。", "muted"));
         auto avsEnv = new QComboBox;
         avsEnv->addItems({"AviSynth+ x64（推荐）", "原版 32 位 · L-SMASH", "原版 32 位 · FFMS2"});
         avsEnv->setCurrentIndex(qMax(0, int(Args{"plus", "lw", "ffms"}.indexOf(value("avsSource")))));
@@ -1096,12 +1096,10 @@ class Studio final : public QWidget {
             settingsPage(l);
         if (current == 1) {
             title("音轨设置");
-            auto audio = choice("audio",
-                                {{"nero", "Nero AAC  ·  原版 LC"},
-                                 {"aac", "FFmpeg  ·  AAC"},
-                                 {"copy", "复制原音轨"},
-                                 {"none", "移除音轨"}},
-                                true);
+            Options formats{{"aac", "FFmpeg  ·  AAC"}, {"copy", "复制原音轨"}, {"none", "移除音轨"}};
+            if (QFileInfo::exists(tool("neroAacEnc.exe")))
+                formats.prepend({"nero", "Nero AAC  ·  原版 LC"});
+            auto audio = choice("audio", formats, true);
             auto rate = integer("abr", 16, 512, " kbps");
             rate->setEnabled(value("audio") != "none" && value("audio") != "copy");
             l->addWidget(pairOf(field("音频处理", audio), field("音频码率", rate), 3, 2));

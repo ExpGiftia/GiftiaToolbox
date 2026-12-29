@@ -7,7 +7,7 @@
 #include <cmath>
 
 static QString readXml(QString file, QString key, QMap<QString, QString> &dst) {
-    QFile f(home() + "/../" + file);
+    QFile f(home() + "/config/" + file);
     if (!f.open(QFile::ReadOnly))
         return {};
     QXmlStreamReader xml(&f);
@@ -46,7 +46,7 @@ Json defaults(bool factory) {
             {"cpu", "x264_64-8bit.exe"},
             {"crf", p.value("x264CRF", "17.9").toDouble()},
             {"rate", p.value("x264Bitrate", "2400").toInt()},
-            {"audio", "nero"},
+            {"audio", QFileInfo::exists(tool("neroAacEnc.exe")) ? "nero" : "aac"},
             {"abr", p.value("AudioParameter", "128").toInt()},
             {"container", "mp4"},
             {"threads", p["x264Threads"].toInt()},
@@ -305,7 +305,8 @@ Plan prepare(Job j, Media m, QString temp) {
     QString op = o["op"].toString("encode"), mode = str("mode"), input = j.input, in = native(input);
     bool gpu = mode.startsWith("nv"), hevc = mode == "x265", bili = mode == "bili" || mode == "nvBili",
          uhd = mode == "uhd";
-    bool patman = j.encoder.startsWith("x264_Patman");
+    const bool explicitPatman = j.encoder.startsWith("x264_Patman");
+    const bool patman = explicitPatman || j.encoder.startsWith("x264_64-");
     QString audio = str("audio"), external = readSetting(o, "external");
     QString audioSrc = external.isEmpty() ? in : native(external);
     bool avsInput = isScript(input), paste = str("avs") == "paste" || input == userScript();
@@ -472,6 +473,7 @@ Plan prepare(Job j, Media m, QString temp) {
     bool tenBridge = modern && j.encoder.contains("10bit") && avs && !pr && !paste && !avsInput &&
                      o["depth"].toInt() == 10 && !preCfr;
     if (avs) {
+        p.utf8Script = modern;
         if (paste || !avsInput) {
             auto plugin = native(tool("avs/plugins"));
             if (pr) {
@@ -485,7 +487,6 @@ Plan prepare(Job j, Media m, QString temp) {
                 require(!p.script.isEmpty(), "请填写完整的 AVS 脚本。");
             } else {
                 bool ffms = modern || str("avsSource") == "ffms";
-                p.utf8Script = modern;
                 if (modern)
                     plugin = native(home());
                 p.script = "LoadPlugin(\"{plugins}\\" + QString(ffms ? "ffms2" : "LSMASHSource") + ".dll\")\n" +
@@ -603,7 +604,7 @@ Plan prepare(Job j, Media m, QString temp) {
         rate = integer("nvRate") ? integer("nvRate") : (outFps > 30.01 ? 80000 : 50000);
     for (int pass = 1; pass <= (two ? 2 : 1); pass++) {
         Args a;
-        QString exe = gpu ? nv() : patman ? home() + "/encoders/Patman/x264.exe" : tool(j.encoder);
+        QString exe = gpu ? nv() : explicitPatman ? home() + "/encoders/Patman/x264.exe" : tool(j.encoder);
         QString target = two && pass == 1 ? "NUL" : video;
         if (gpu) {
             if (avs)
@@ -923,7 +924,8 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
         if (!initial.script.isEmpty()) {
             QFile f(initial.scriptFile);
             require(f.open(QFile::WriteOnly), "无法创建 AVS。");
-            f.write(initial.script.toLocal8Bit());
+            const auto raw = initial.utf8Script ? initial.script.toUtf8() : initial.script.toLocal8Bit();
+            require(f.write(raw) == raw.size(), "无法写入探测脚本。");
             f.close();
         }
         m = inspect(initial.scriptFile, ctl);
@@ -938,8 +940,8 @@ QString perform(Job j, Control &ctl, Notify notify, QString logPath, bool previe
     write("\n" + QDateTime::currentDateTime().toString(Qt::ISODate) + "\n" + plan.display() + "\n");
     if (!plan.userCode.isEmpty()) {
         QFile script(temp.path() + "/user.avs");
-        auto raw = plan.userCode.toLocal8Bit();
-        require(QString::fromLocal8Bit(raw) == plan.userCode && script.open(QFile::WriteOnly) &&
+        auto raw = plan.utf8Script ? plan.userCode.toUtf8() : plan.userCode.toLocal8Bit();
+        require((plan.utf8Script || QString::fromLocal8Bit(raw) == plan.userCode) && script.open(QFile::WriteOnly) &&
                     script.write(raw) == raw.size(),
                 "无法写入用户 AVS 脚本，请检查字符集或路径。");
     }
