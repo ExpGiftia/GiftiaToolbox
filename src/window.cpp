@@ -34,6 +34,29 @@ QPixmap picture(QString name, QSize size, QString color = "#65748e") {
 QIcon icon(QString name, QString color = "#65748e") {
     return QIcon(picture(name, {20, 20}, color));
 }
+void optionIcons(QComboBox *box, const QString &key) {
+    static const QMap<QString, QString> glyphs{
+        {"cpu","cpu"}, {"hevc","cpu"}, {"fps","clock"}, {"cfrRate","clock"}, {"size","scan"},
+        {"priority","layers"}, {"audio","audio-lines"}, {"subMode","captions"}, {"subRenderer","captions"},
+        {"quality","zap"}, {"op","wrench"}, {"avs","code-xml"}, {"container","box"}, {"naming","file"},
+        {"source","file-input"}, {"nvDecode","monitor"}, {"nvQuick","sliders-horizontal"}, {"scan","scan"},
+        {"mode","film"}, {"language","languages"}, {"appearance","monitor"}, {"profiles","save"}};
+    box->setProperty("optionKey", key);
+    box->setIconSize({15,15});
+    for (int i = 0; i < box->count(); ++i) {
+        QString value = box->itemData(i).toString();
+        QString glyph = glyphs.value(key, "sliders-horizontal");
+        if (value == "off" || value == "none") glyph = "x";
+        else if (value == "copy") glyph = "copy";
+        else if (value == "auto") glyph = "refresh-cw";
+        else if (value == "nvFast" || value == "vmoeRGB") glyph = "zap";
+        else if (value.startsWith("nv") || value == "hw") glyph = "monitor";
+        else if (value == "custom" || value == "paste") glyph = "code-xml";
+        else if (value == "frame" || value == "poster") glyph = "image";
+        else if (value == "mp3" || value == "audio" || value == "wav") glyph = "audio-lines";
+        box->setItemIcon(i, icon(glyph));
+    }
+}
 int appearance = 2;
 bool dark = false;
 void paintTheme(int preference) {
@@ -58,6 +81,8 @@ void paintTheme(int preference) {
             b->setIcon(icon(b->property("glyph").toString(), b->property("ink").toString()));
         if (auto combo = qobject_cast<QComboBox *>(w); combo && combo->property("appearance").toBool())
             combo->setCurrentIndex(preference);
+        if (auto combo = qobject_cast<QComboBox *>(w); combo && combo->property("optionKey").isValid())
+            optionIcons(combo, combo->property("optionKey").toString());
         w->update();
     }
 }
@@ -246,6 +271,7 @@ class Studio final : public QWidget {
         c->setMaxVisibleItems(14);
         for (auto &item : items)
             c->addItem(item.second, item.first);
+        optionIcons(c, key);
         c->setCurrentIndex(qMax(0, c->findData(value(key))));
         if (c->count())
             opt[key] = c->currentData().toString();
@@ -643,6 +669,7 @@ class Studio final : public QWidget {
         profiles->clear();
         profiles->addItem(uiText("我的预设"));
         profiles->addItems(Presets::read().keys());
+        optionIcons(profiles, "profiles");
         if (!name.isEmpty())
             profiles->setCurrentText(name);
         if (scroll && current == 0)
@@ -874,6 +901,7 @@ class Studio final : public QWidget {
         auto language = new QComboBox;
         language->setObjectName("uiLanguage");
         language->addItems(Language::names);
+        optionIcons(language, "language");
         language->setCurrentIndex(Language::index());
         l->addWidget(field(uiText("界面语言"), language));
         connect(language, &QComboBox::activated, this, [this](int i) { changeLanguage(i); });
@@ -885,6 +913,7 @@ class Studio final : public QWidget {
         auto themes = new QComboBox;
         themes->addItems({uiText("浅色"), uiText("深色"), uiText("跟随系统")});
         themes->setProperty("appearance", true);
+        optionIcons(themes, "appearance");
         themes->setMinimumWidth(175);
         themes->setCurrentIndex(appearance);
         styleRow->addWidget(themes);
@@ -1179,6 +1208,7 @@ class Studio final : public QWidget {
                                                  {"mod", uiText("AVS · TextSubMod 特效（开发版）")},
                                                  {"vmoe", uiText("AVS · Vmoe 扩展特效")},
                                                  {"vmoeRGB", uiText("AVS · Vmoe 玻璃与光效（SDR）")},
+                                                 {"vmoeHDR", uiText("AVS · Vmoe HDR 字幕（SDR 转 PQ）")},
                                                  {"vob", uiText("AVS · VobSub / DVD 位图（开发版）")}},
                                                 true)));
             if (value("subMode") == "manual")
@@ -1193,6 +1223,8 @@ class Studio final : public QWidget {
                 hint(uiText("使用 AviSynth+ x64，普通视频自动搭桥，先渲染再缩放。可用于 x264、NVEncC、PR ") +
                      uiText("和已有脚本。VFR 建议先转固定帧率。"));
                 const QString family = value("subRenderer") == "stable" ? "stable" : "bbedd97";
+                if (value("subRenderer") == "vmoeHDR")
+                    hint(uiText("仅适用于 SDR Rec.709 视频，输出 HEVC 10-bit BT.2020 PQ，字幕峰值 1000 尼特。"));
                 if (value("subRenderer").startsWith("vmoe"))
                     hint(uiText("仅加载可信字幕。Vmoe 支持脚本自定义标签。玻璃与光效模式在 SDR 视频上进行 RGB32 混合。"));
                 else if (!QFileInfo::exists(home() + "/filters/xy/" + family + "/VSFilter.dll"))

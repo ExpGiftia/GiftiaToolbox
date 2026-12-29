@@ -136,6 +136,7 @@ Media parseProbe(const QByteArray &json) {
         if (m.fps <= 0)
             m.fps = ratio(s["r_frame_rate"].toString());
         m.codec = s["codec_name"].toString();
+        m.transfer = s["color_transfer"].toString();
     }
     return m;
 }
@@ -471,6 +472,11 @@ Plan prepare(Job j, Media m, QString temp) {
                 uiText("xy-VSFilter 需要在设置中选择 AviSynth+ x64。原版 32 位环境请使用 FFmpeg 或自定义 AVS。"));
         avs = true;
     }
+    const bool vmoeHDR = xy && renderer == "vmoeHDR";
+    if (vmoeHDR)
+        require(hevc && j.encoder.contains("10bit") && !pr && !paste && !avsInput &&
+                m.transfer != "smpte2084" && m.transfer != "arib-std-b67" && suffix(sub) == "ass",
+                uiText("请选择 x265 10-bit、普通 SDR 视频及 ASS 字幕。"));
     bool tenBridge = modern && j.encoder.contains("10bit") && avs && !pr && !paste && !avsInput &&
                      o["depth"].toInt() == 10 && !preCfr;
     if (avs) {
@@ -513,6 +519,7 @@ Plan prepare(Job j, Media m, QString temp) {
                                               {"mod", "TextSubMod"},
                                               {"vmoe", "TextSubMod"},
                                               {"vmoeRGB", "TextSubMod"},
+                                              {"vmoeHDR", "TextSubMod"},
                                               {"vob", "VobSub"}};
         require(names.contains(renderer), uiText("无法识别字幕渲染器，请重新选择。"));
         const bool vmoe = renderer.startsWith("vmoe");
@@ -527,15 +534,25 @@ Plan prepare(Job j, Media m, QString temp) {
             p.scriptFile = temp + "/input.avs";
         }
         p.script += "\nLoadPlugin(\"" + native(dll) + "\", utf8=true)\n";
-        if (renderer == "vmoeRGB")
-            p.script += "ConvertBits(8)\nConvertToRGB32(matrix=\"Rec709\")\n";
-        p.script += names.value(renderer) + "(last, file=\"" + native(p.subFile) + "\"";
-        if (vmoe)
-            p.script += ", utf8=true, accurate=true";
-        if (renderer == "vmoeRGB")
-            p.script += ", blend_video=true)\nConvertToYV12(matrix=\"Rec709\")\n";
-        else
-            p.script += ")\n";
+        if (vmoeHDR) {
+            // Two Vmoe passes, with SDR white at 203 nits and a 1000-nit highlight ceiling.
+            p.script += "subs = \"" + native(p.subFile) + "\"\n"
+                "base = ConvertBits(8).ConvertToRGB32(matrix=\"Rec709\")\n"
+                "sdr = base.TextSubMod(subs, utf8=true, blend_video=true).ConvertToPlanarRGB().ConvertBits(32)\n"
+                "glow = base.BlankClip().TextSubMod(subs, utf8=true, blend_video=true, hdr=1000.0).ConvertToPlanarRGB().ConvertBits(32)\n"
+                "Expr(sdr, glow, \"x 2.4 ^ 0.203 * y 2.4 ^ 0.797 * +\")\n";
+            tenBridge = true;
+        } else {
+            if (renderer == "vmoeRGB")
+                p.script += "ConvertBits(8)\nConvertToRGB32(matrix=\"Rec709\")\n";
+            p.script += names.value(renderer) + "(last, file=\"" + native(p.subFile) + "\"";
+            if (vmoe)
+                p.script += ", utf8=true, accurate=true";
+            if (renderer == "vmoeRGB")
+                p.script += ", blend_video=true)\nConvertToYV12(matrix=\"Rec709\")\n";
+            else
+                p.script += ")\n";
+        }
     }
     QString source = avs ? native(p.scriptFile) : in;
     Args filters;
@@ -576,7 +593,12 @@ Plan prepare(Job j, Media m, QString temp) {
     bool pipe = !directAVS && (avs || patman || hevc || !filters.isEmpty() || str("source") == "pipe");
     QList<Cmd> feed;
     if (pipe) {
-        if (avs)
+        if (vmoeHDR)
+            feed << convert({"-i", source, "-map", "0:v:0", "-an", "-vf",
+                             "zscale=matrixin=gbr:transferin=linear:primariesin=709:rangein=full:"
+                             "matrix=2020_ncl:primaries=2020:transfer=smpte2084:range=limited:npl=1000:dither=error_diffusion",
+                             "-pix_fmt", "yuv420p10le", "-strict", "-1", "-f", "yuv4mpegpipe", "pipe:1"}, server);
+        else if (avs)
             feed << convert({"-i", source, "-map", "0:v:0", "-an", "-pix_fmt",
                              tenBridge ? "yuv420p10le" : "yuv420p", "-strict", "-1", "-f", "yuv4mpegpipe",
                              "pipe:1"},
@@ -670,7 +692,10 @@ Plan prepare(Job j, Media m, QString temp) {
                                                 u"--psy-rd 0.3:0 --aq-mode 2 --aq-strength 0.8");
                 }
             }
-            if (avs)
+            if (vmoeHDR)
+                a << "--colormatrix" << "bt2020nc" << "--colorprim" << "bt2020" << "--transfer" << "smpte2084"
+                  << "--range" << "limited";
+            else if (avs)
                 a << "--colormatrix" << "bt709" << "--colorprim" << "bt709" << "--transfer" << "bt709"
                   << "--range" << (hevc ? "limited" : "tv");
             if (j.encoder.contains("10bit") && (bili || uhd)) {

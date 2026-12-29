@@ -54,3 +54,28 @@ for job, path in zip(jobs, paths):
         lit = sum(x > 155 for x in data[frame * size:(frame + 1) * size])
         assert (lit > 350 if frame == 13 else lit < 10), (job, frame, lit)
 print(len(paths), "timed renders passed")
+
+# Vmoe packed events must actually light up. An ordinary renderer drops them.
+packed = root / "tests/packed/zstd.ass"
+hdr = work / "peak.ass"
+hdr.write_text(sub.read_text(encoding="utf-8-sig").replace("Giftia 709", r"{\hdr1000}Giftia 709"), encoding="utf-8-sig")
+jobs = [
+    dict(input=str(source), subRenderer="vmoe", subMode="manual", sub=str(packed), name="packed"),
+    dict(input=str(source), subRenderer="vmoeHDR", subMode="manual", sub=str(hdr), name="hdr",
+         mode="x265", hevc="x265_64-10bit[gcc].exe"),
+]
+spec.write_text(json.dumps(jobs), encoding="utf-8")
+proc = subprocess.run([root / "GiftiaToolbox.exe", "--batch", spec], timeout=160)
+log = (work / "jobs.json.log").read_text(encoding="utf-8")
+print(log)
+assert proc.returncode == 0
+outputs = [s[3:] for s in log.splitlines() if s.startswith("OK ")]
+assert len(outputs) == 2
+for i, file in enumerate(outputs):
+    pixels = run("-i", file, "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1")
+    levels = [max(pixels[n*size:(n+1)*size]) for n in (1, 13, 27)]
+    print("Vmoe timed levels", levels)
+    assert levels[0] < 25 and levels[1] > (175 if i else 150) and levels[2] < 25
+v = json.loads(subprocess.check_output([root / "ffprobe.exe","-v","error","-show_streams","-of","json",outputs[1]]))["streams"][0]
+assert v["pix_fmt"]=="yuv420p10le" and v["color_transfer"]=="smpte2084" and v["color_primaries"]=="bt2020"
+print("PASS Vmoe zstd packed lines and HDR subtitle output")

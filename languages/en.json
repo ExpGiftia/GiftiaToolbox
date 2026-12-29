@@ -705,5 +705,8 @@
   "应用设置": "App settings",
   "打开": "Open",
   "是": "Yes",
-  "否": "No"
+  "否": "No",
+  "AVS · Vmoe HDR 字幕（SDR 转 PQ）": "AVS · Vmoe HDR subs (SDR to PQ)",
+  "请选择 x265 10-bit、普通 SDR 视频及 ASS 字幕。": "Select x265 10-bit, a regular SDR video and ASS subtitles.",
+  "仅适用于 SDR Rec.709 视频，输出 HEVC 10-bit BT.2020 PQ，字幕峰值 1000 尼特。": "SDR Rec.709 input only. Outputs 10-bit HEVC BT.2020 PQ with a 1000-nit subtitle peak."
 }

@@ -1,0 +1,10 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 640
+PlayResY: 360
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,56,&H00FFFFFF,&H00000000,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,10,10,10,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.20,0:00:00.70,Default,packed,0,0,0,,{\~vmoe~pack(xz,74,.Wp48S^xk6X[HY>0stWa2mk;8*bgHU-~dSgKV1MR8Av8xT!3XofKGUUc0<F]ri=CwCC#hfrJYD9TTp*^*J@<a6l6z@H!pRJlojn_<O;;-^E#s5R*D[^U;qFBrUu8$00CD@Hr91RkV2Ua0RR9100CKA)}

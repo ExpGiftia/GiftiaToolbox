@@ -67,7 +67,7 @@ struct Media {
     int width = 0, height = 0;
     double fps = 0, seconds = 0;
     bool audio = false;
-    QString codec, audioCodec;
+    QString codec, audioCodec, transfer;
     QString summary() const;
 };
 struct Cmd {
